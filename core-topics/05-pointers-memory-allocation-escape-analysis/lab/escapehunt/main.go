@@ -1,9 +1,10 @@
 // Command escapehunt is an escape-analysis scavenger hunt.
 //
-// For each scenario, predict whether the variable stays on the stack or
-// escapes to the heap, then check your predictions:
+// For each scenario, predict what the compiler says about the variable and how
+// often a call allocates. Then check your predictions, from the lab directory:
 //
-//	go build -gcflags='-m' ./lab/escapehunt/
+//	go build -o /dev/null -gcflags='-m' ./escapehunt
+//	go test -v ./escapehunt
 package main
 
 import "fmt"

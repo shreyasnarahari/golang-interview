@@ -8,18 +8,23 @@ Run it under `GODEBUG=gctrace=1` with different pacing settings and compare.
 
 ## Runs
 
+Run the commands from this directory (`lab/`). Build first: with `go run`, the go
+command prints `gctrace` lines of its own into the same output.
+
 ```sh
+go build -o /tmp/gcchurn ./gcchurn
+
 # 1. Default pacing (GOGC=100)
-GODEBUG=gctrace=1 go run ./lab/gcchurn
+GODEBUG=gctrace=1 /tmp/gcchurn
 
 # 2. More aggressive collection
-GOGC=50 GODEBUG=gctrace=1 go run ./lab/gcchurn
+GOGC=50 GODEBUG=gctrace=1 /tmp/gcchurn
 
 # 3. GC pacing disabled, no memory limit — heap grows unbounded
-GOGC=off go run ./lab/gcchurn
+GOGC=off /tmp/gcchurn
 
 # 4. GC pacing disabled, soft memory cap set — GC only runs near the limit
-GOGC=off GOMEMLIMIT=64MiB GODEBUG=gctrace=1 go run ./lab/gcchurn
+GOGC=off GOMEMLIMIT=64MiB GODEBUG=gctrace=1 /tmp/gcchurn
 ```
 
 Typical results on an 8-core machine (your numbers will vary):
@@ -27,7 +32,7 @@ Typical results on an 8-core machine (your numbers will vary):
 | Setting | NumGC after 5 rounds | HeapSys | GC CPU |
 |---|---|---|---|
 | `GOGC=100` (default) | ~158 | ~11 MiB | ~13% |
-| `GOGC=50` | ~304 | ~7 MiB | ~13% |
+| `GOGC=50` | ~300 | ~7 MiB | ~14% |
 | `GOGC=off`, no limit | 0 | grows ~97 MiB/round | 0% |
 | `GOGC=off` + `GOMEMLIMIT=64MiB` | ~9 | plateaus ~59 MiB | ~1% |
 
@@ -55,8 +60,10 @@ which is how Go keeps pauses below 1 ms while marking runs concurrently.
 ## What to conclude
 
 1. **`GOGC` trades memory for CPU.** Lowering it (100 → 50) shrinks the heap
-   goal and peak `HeapSys`, but roughly doubles `NumGC` and GC CPU overhead.
-   Raising it does the opposite.
+   goal and peak `HeapSys`, but roughly doubles `NumGC`, and the program takes
+   longer. Raising it does the opposite. The *share* of CPU in the table hardly
+   moves, because almost nothing survives here and each cycle is cheap. With a
+   large live heap the difference is much bigger.
 2. **`GOGC=off` disables pacing entirely.** With no memory limit the heap grows
    without bound (~97 MiB per round of garbage here) — a real service would be
    OOM-killed. Never ship `GOGC=off` alone.

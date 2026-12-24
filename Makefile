@@ -8,6 +8,7 @@
 # make fmt            fail if any file is not gofmt-clean
 # make exercise T=06  grade your own code in module 06: PASS, FAIL or TODO per test
 # make capstone C=rate-limiter  grade your own code in a capstone
+# make labs           build every lab, run those that end by themselves, check answers
 # make mdcheck        compile-check complete Go programs embedded in markdown
 # make anki           export question banks to anki.tsv (Anki-importable deck)
 # make tools          install the pinned linter and vulnerability checker in .bin/
@@ -15,7 +16,7 @@
 # make vuln           govulncheck
 # make ci             everything CI runs
 
-.PHONY: build test race grade vet fmt exercise capstone mdcheck anki tools lint vuln ci
+.PHONY: build test race grade vet fmt exercise capstone labs mdcheck anki tools lint vuln ci
 
 # Tool versions are pinned here and nowhere else. CI installs them with
 # `make tools`. They are not `tool` directives in go.mod, because golangci-lint
@@ -46,6 +47,24 @@ exercise:
 capstone:
 	@if [ -z "$(C)" ]; then echo "usage: make capstone C=rate-limiter"; exit 1; fi
 	go run ./tools/grade -mine $(C)
+
+# Labs that serve until interrupted. They are built but not run.
+SERVER_LABS := pprofserver
+
+labs:
+	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	for main in core-topics/*/lab/*/main.go; do \
+		lab=$$(dirname $$main); name=$$(basename $$lab); \
+		go build -o $$dir/$$name ./$$lab; \
+		case " $(SERVER_LABS) " in *" $$name "*) echo "built $$name"; continue;; esac; \
+		status=0; timeout 60 $$dir/$$name >$$dir/out 2>&1 || status=$$?; \
+		if [ $$status -ne 0 ]; then \
+			tail -20 $$dir/out; \
+			echo "lab $$name failed with status $$status (124 means that it did not end)"; exit 1; \
+		fi; \
+		echo "built and ran $$name"; \
+	done
+	go test $$(go list ./... | grep /lab/)
 
 mdcheck:
 	go run ./tools/mdcheck

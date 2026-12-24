@@ -8,64 +8,74 @@ stack-vs-heap scenario. Your job: **predict first, verify second.**
 From the repository root:
 
 ```bash
-go build -gcflags='-m' ./core-topics/05-pointers-memory-allocation-escape-analysis/lab/escapehunt/
+go build -o /dev/null -gcflags='-m' ./core-topics/05-pointers-memory-allocation-escape-analysis/lab/escapehunt
 ```
 
-(Or `cd` into this directory and run `go build -gcflags='-m' ./lab/escapehunt/`.)
-
-Add a second `-m` for the escape *flow* (why the compiler decided):
+Or from this directory (`lab/`):
 
 ```bash
-go build -gcflags='-m -m' ./lab/escapehunt/
+go build -o /dev/null -gcflags='-m' ./escapehunt
 ```
 
-The program also runs normally — `go run ./lab/escapehunt/` — but the output
-values are not the point; the compiler diagnostics are.
+Use `-gcflags='-m -m'` for the escape *flow*, which says why the compiler
+decided as it did.
+
+That is half of the story. The compiler reports where a value *may* have to
+live. How often the program really allocates is a separate question, and only a
+measurement answers it:
+
+```bash
+go test -v ./escapehunt      # from this directory
+```
 
 ## Worksheet
 
-For each function in `escapehunt/main.go`, write down your prediction
-(stack or heap) for the marked variable **before** scrolling to the answers.
+For each function in `escapehunt/main.go`, write down two predictions **before**
+scrolling to the answers: what `-m` says about the marked variable, and how many
+heap allocations one call makes.
 
-| #  | Function         | Variable        | Your prediction |
-|----|------------------|-----------------|-----------------|
-| 1  | `sum`            | `total`         |                 |
-| 2  | `newCounter`     | `count`         |                 |
-| 3  | `report`         | `value`         |                 |
-| 4  | `fixedWindow`    | `make([]int, 8)`|                 |
-| 5  | `dynamicWindow`  | `make([]int, n)`|                 |
-| 6  | `localWindow`    | `make([]int, n)`|                 |
-| 7  | `bigBuffer`      | `buf` (1 MiB)   |                 |
-| 8  | `counter`        | `n`             |                 |
-| 9  | `leak`           | `x`             |                 |
-| 10 | `send`           | `v`             |                 |
+| #  | Function         | Variable        | `-m` says | Allocations |
+|----|------------------|-----------------|-----------|-------------|
+| 1  | `sum`            | `total`         |           |             |
+| 2  | `newCounter`     | `count`         |           |             |
+| 3  | `report`         | `value`         |           |             |
+| 4  | `fixedWindow`    | `make([]int, 8)`|           |             |
+| 5  | `dynamicWindow`  | `make([]int, n)`|           |             |
+| 6  | `localWindow`    | `make([]int, n)`|           | `n=4`: , `n=16`: |
+| 7  | `bigBuffer`      | `buf` (1 MiB)   |           |             |
+| 8  | `counter`        | `n`             |           |             |
+| 9  | `leak`           | `x`             |           |             |
+| 10 | `send`           | `v`             |           |             |
 
 ## Answer key
 
 <details>
-<summary>Reveal answers (verified with go1.27.2, linux/amd64)</summary>
+<summary>Reveal answers (go1.27.2, linux/amd64)</summary>
 
-| #  | Verdict | Key `-m` output                                   | Why |
-|----|---------|---------------------------------------------------|-----|
-| 1  | Stack   | `can inline sum` (no escape lines)                | Returned by copy; the value never outlives the frame. |
-| 2  | Heap    | `moved to heap: count`                            | A pointer to `count` is returned, so it outlives the frame. |
-| 3  | Heap    | `42 escapes to heap`                              | Boxing into the `interface{}` (`any`) parameter of `fmt.Println`. |
-| 4  | Stack   | `make([]int, 8) does not escape`                  | Constant, small size; backing array fits the frame. |
-| 5  | Heap    | `make([]int, n) escapes to heap`                  | The slice is returned, so its backing array outlives the frame. |
-| 6  | Stack*  | `make([]int, n) does not escape`                  | Not returned and never shared — see the note below. |
-| 7  | Heap    | `moved to heap: buf`                              | A 1 MiB local exceeds the stack-frame size bounds. |
-| 8  | Heap    | `moved to heap: n`, `func literal escapes to heap`| Captured by reference; the closure is returned and outlives the frame. |
-| 9  | Heap    | `moved to heap: x`                                | Stored in a package-level variable reachable after return. |
-| 10 | Heap    | `moved to heap: v`                                | Sent through a channel; channel operations are opaque to escape analysis, even for a purely local channel. |
+`TestAnswerKey` checks the "Allocations" column. It is per call, for a call that
+is not inlined.
 
-\* **Scenario 6 nuance:** the classic rule "unknown size at compile time → heap"
-no longer holds by itself in current Go. When a non-constant-size slice does
-not escape, the compiler emits a *runtime* size check: small sizes are
-allocated on the stack, and only large sizes fall back to
-`runtime.makeslice` on the heap. Inspect it yourself with
-`go build -gcflags='-S'` and look for the `CALL runtime.makeslice` branch.
-The rule *does* still hold whenever the slice also outlives the frame —
-which is exactly scenario 5.
+| #  | Compiler says (`-m`)               | Allocations | Why |
+|----|------------------------------------|-------------|-----|
+| 1  | nothing: it stays on the stack     | 0 | Returned by copy; the value never outlives the frame. |
+| 2  | `moved to heap: count`             | 1 | A pointer to `count` is returned, so it outlives the frame. |
+| 3  | `42 escapes to heap`               | **0** | `fmt.Println` takes interfaces, so 42 is boxed. But it is a constant, and the box is read-only data in the binary. |
+| 4  | `make([]int, 8) does not escape`   | 0 | Constant, small size; the backing array fits the frame. |
+| 5  | `make([]int, n) escapes to heap`   | 1 | The slice is returned, so its backing array outlives the frame. |
+| 6  | `make([]int, n) does not escape`   | **0 for `n=4`, 1 for `n=16`** | See the note below. |
+| 7  | `moved to heap: buf`               | 1 | A declared variable over 128 KiB never goes on the stack. |
+| 8  | `moved to heap: n`, `func literal escapes to heap` | 2 | One for `n`, which is captured by reference, and one for the closure that is returned. |
+| 9  | `moved to heap: x`                 | 1 | Stored in a package-level variable, reachable after return. |
+| 10 | `moved to heap: v`                 | 3 | One for `v`: escape analysis does not follow values through a channel, not even a local one. Two for the channel and its buffer of pointers. |
+
+**Scenario 3:** "escapes to heap" does not mean "allocates". Change `value` to
+something the compiler cannot know, such as `os.Getpid()`, and measure again.
+
+**Scenario 6:** "does not escape" does not mean "never allocates" either. The
+compiler does not know `n`, so it cannot reserve a big enough frame. It reserves
+32 bytes and checks the size at run time. Four `int`s fit; five do not, and the
+slice comes from `runtime.makeslice` on the heap. This is the implementation
+since Go 1.25. Before that, a `make` with a variable size always allocated.
 
 </details>
 

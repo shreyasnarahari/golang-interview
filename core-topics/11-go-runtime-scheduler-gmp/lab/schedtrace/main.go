@@ -2,9 +2,7 @@
 // GODEBUG=schedtrace output shows runnable goroutines piling up in the local
 // and global run queues.
 //
-// Run with:
-//
-//	GODEBUG=schedtrace=1000 go run ./lab/schedtrace
+// It stops by itself after 4 seconds. See ../README.md for how to run it.
 package main
 
 import (
@@ -17,7 +15,10 @@ import (
 func main() {
 	fmt.Printf("NumCPU=%d GOMAXPROCS=%d\n", runtime.NumCPU(), runtime.GOMAXPROCS(0))
 
-	stop := time.After(4 * time.Second)
+	// Closing a channel wakes every receiver. time.After would deliver a single
+	// value: one goroutine would stop, and the others would spin forever.
+	stop := make(chan struct{})
+	time.AfterFunc(4*time.Second, func() { close(stop) })
 	var wg sync.WaitGroup
 	for range 4 * runtime.NumCPU() {
 		wg.Go(func() {
