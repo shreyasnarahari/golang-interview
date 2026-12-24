@@ -4,7 +4,7 @@
 - **Branch:** `stage-1-trust`
 - **Depends on:** nothing
 - **Next stage:** [2-next.md](2-next.md)
-- **Status:** not started
+- **Status:** done, not pushed. See "Handoff out" at the end.
 
 This stage adds no new curriculum. It makes tests reject wrong answers, fixes reference code that is wrong, corrects false statements, and builds the grading tool that Stages 2 and 3 rely on.
 
@@ -742,10 +742,10 @@ go test ./internal/claims/
 
 Also confirm by hand:
 
-- [ ] Every WP6 item is corrected, or listed below with a reason.
-- [ ] `job-queue` at `4793a54` fails `TestErrorWhileSubmitterBlocked`, and the new version passes.
-- [ ] No file in the repo claims something the gate does not show.
-- [ ] CI passes on the branch, once you have asked for a push.
+- [x] Every WP6 item is corrected, or listed below with a reason.
+- [x] `job-queue` at `4793a54` fails `TestErrorWhileSubmitterBlocked`, and the new version passes.
+- [ ] No file in the repo claims something the gate does not show. *Partly:* the claims named in this plan are gone, and `README.md` says what is unchecked. Statements in the notes without a label were not reviewed.
+- [ ] CI passes on the branch, once you have asked for a push. *Not pushed yet, so the workflow has never run on GitHub.*
 
 ## If the session runs short
 
@@ -757,14 +757,47 @@ Stop at any checkpoint. The order is by value: WP1–WP3 remove the dangerous pa
 
 Stage 2 reads this section first.
 
-- **Finished on / final commit:**
-- **Exit gate output (paste the summary lines):**
-- **Grade totals:** units ___, mutants ___, survivors ___
+- **Finished on / final commit:** 2026-12-24, branch `stage-1-trust`. The last code change is `e73d367`; this section was filled in after it.
+- **Exit gate output,** from a clean clone with go1.27.2 on linux/amd64:
+
+  ```
+  make ci                                     exit 0, 1m29s
+    grade: 19 units, 0 failing solutions, 84 mutants, 84 killed, 0 survivors, 0 spec errors
+    ok   golang-interview/internal/claims     (20 tests)
+    mdcheck: 23 programs run, 0 failed, 106 fragments skipped
+  make soak  (grade -solutions -count 100)    exit 0, 4m29s
+    grade: 19 units, 0 failing solutions
+  ```
+
+- **Grade totals:** units 19, mutants 84, survivors 0. At least 2 mutants per unit. The full mutant run was repeated twice more with the same result. The soak and the two repeats ran on `223d890`; the only code change since then removes one redundant line from `tools/grade`.
 - **Changes from this plan, and why:**
-- **WP6 items not corrected, and why:**
-- **`grade.json` format as built, if it differs from WP2:**
+  - *Lint suppressions* use `//nolint:staticcheck // reason`. golangci-lint ignores `//lint:ignore`. Two findings (SA4006) were not intentional code but a side effect of stubs that panic, so `.golangci.yml` excludes SA4006, SA4008 and SA4017 in stub tests, and nothing else.
+  - *`make ci` needs `make tools` once.* The linter is pinned in the Makefile and installed in `.bin/`. A `tool` directive would have added several hundred indirect dependencies to `go.mod`.
+  - *`make ci` also runs `tooltest`,* the tests of `tools/`. The list in WP8 left them out.
+  - *CI* uses Go 1.27.x and not `stable`, because `internal/claims/` describes 1.27. `govulncheck` is a job of its own.
+  - *mini-redis* has exported `IdleTimeout` and `WriteTimeout` fields. The suite must also compile against the stub, so without them no test could reach the deadlines. For the same reason `FuzzExecute` talks to a running server.
+  - *kv-store:* the snapshot test also calls `Set`, because holding only the read lock would still block readers once a writer waits. `TestTTLExpiry` checks `Len` before `Get`, which purges the key.
+  - *job-queue:* `TestConcurrentSubmitAndShutdown` submits until it is rejected. With 50 jobs each, the submitters were usually done before the shutdown began.
+  - *WP4:* tests that passed on an untouched stub were removed or rewritten. All 104 tests now report `TODO` there. Doc comments in the stubs state what the new tests require.
+  - *More mutants than listed,* where a new test had none to prove it.
+  - *Lab 12* said that GC CPU doubles with `GOGC=50`, next to a table that showed otherwise. *Lab 14* said that `burnCPU` leads the flat profile. It does not; the SHA-256 block function does. Both are corrected.
+  - *`plan/notes-from-review.md`* lists topics in the old notes that neither Stage 2 nor Stage 3 covers.
+  - *`anki.tsv`* was never tracked, so no commit can delete it. The copy in the main checkout is still there.
+- **WP6 items not corrected, and why:** none. Two figures differ from this plan because they were measured again:
+  - `[]*T` against `[]T`: marking took 3.5 to 6 times as much CPU for 32-byte elements with pointers, and 1.1 to 1.2 times for 256-byte ones, not "about 2×".
+  - An empty cgo call took 34 to 35 ns here, so the text says 35–50 ns.
+  - These have no test and were checked against the Go 1.27.2 source or the release notes: adaptive stack size, `sysmon`'s 20 µs, the overflow of the local run queue, mark termination, the hard heap limit, profiling timers, `cgocheck`, `Cond.Wait`, map race detection, and everything about versions before 1.27.
+- **`grade.json` format as built, if it differs from WP2:** the same. `count` defaults to 1 and `timeout` to 30s. `timeout` applies to `count` runs; with a larger `-count`, the tool starts a new process every `count` runs, so a hang is reported after one timeout. Unknown fields are an error. The tool also has `-root`, and reports every test that kills a mutant.
 - **New traps worth knowing:**
+  - **`sync.Pool` drops a quarter of what it is given under `-race`.** An allocation test on pooled code needs room for that. `AllocsPerRun` rounds down, which helps if a miss costs few allocations.
+  - **Inlining hides allocations.** `AllocsPerRun` on a function that can be inlined, with a constant argument or an unused result, may report 0. Call it through a package-level variable.
+  - **`/gc/scan/heap:bytes` does not measure GC cost.** It counts an object only up to its last pointer, so `[]*T` can have fewer scannable bytes than `[]T` and still cost more.
+  - **`go run` always exits with 1** when the program fails. Build `tools/grade` to see its exit codes 1 and 2.
+  - **A mutant may survive because another call hides it.** Run a new test against its mutant before trusting it. One of the mutants written here survived the first time.
 - **Open questions for the owner:**
+  - `make vuln` fails with the installed go1.27.2 because of four advisories in the standard library. All are fixed in go1.27.5, where the check passes. Upgrade, or add `toolchain go1.27.5` to `go.mod`?
+  - Should the topics in `notes-from-review.md` get units, or stay recall-only?
+  - `grade.json` sits beside the stubs and gives away hints. Is that acceptable for learners? Stage 2's hidden mutants for `4-engineering/testing` will need an answer.
 
 What Stage 2 can rely on once the gate passes:
 
