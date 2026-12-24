@@ -13,7 +13,7 @@ import (
 // entry is one key's worth of state. A zero expiresAt means the key never
 // expires. Entries scheduled on the expiry heap become stale when the key
 // is overwritten or deleted; the heap skips stale entries when they reach
-// the top.
+// the top, and compactLocked drops them when there are too many.
 type entry struct {
 	key       string
 	value     string
@@ -67,6 +67,7 @@ func (s *Store) Set(key, value string) {
 	defer s.mu.Unlock()
 	// The previous heap entry, if any, becomes stale.
 	s.items[key] = &entry{key: key, value: value}
+	s.compactLocked()
 }
 
 // Get returns the value stored under key. The second return value is false
@@ -100,6 +101,7 @@ func (s *Store) Delete(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.items, key)
+	s.compactLocked()
 }
 
 // SetWithTTL stores value under key and expires it after ttl. Calling Set
@@ -110,6 +112,7 @@ func (s *Store) SetWithTTL(key, value string, ttl time.Duration) {
 	e := &entry{key: key, value: value, expiresAt: time.Now().Add(ttl)}
 	s.items[key] = e
 	heap.Push(&s.expiries, e)
+	s.compactLocked()
 }
 
 // Len returns the number of keys in the store. Expired keys are never
@@ -118,6 +121,14 @@ func (s *Store) Len() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.purgeExpiredLocked(time.Now())
+	return len(s.items)
+}
+
+// Resident returns the number of entries held in memory, whether or not they
+// have expired. It never purges anything.
+func (s *Store) Resident() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	return len(s.items)
 }
 
@@ -134,8 +145,13 @@ type record struct {
 
 // Snapshot writes a gob-encoded copy of all live keys to w. Each key's
 // absolute deadline is recorded so that Restore expires keys on the original
-// schedule.
+// schedule. No lock is held while writing, so a slow w delays nobody else.
 func (s *Store) Snapshot(w io.Writer) error {
+	return gob.NewEncoder(w).Encode(s.records())
+}
+
+// records returns a copy of all live keys in their wire format.
+func (s *Store) records() []record {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -149,7 +165,7 @@ func (s *Store) Snapshot(w io.Writer) error {
 		}
 		records = append(records, r)
 	}
-	return gob.NewEncoder(w).Encode(records)
+	return records
 }
 
 // Restore loads a snapshot previously written by Snapshot, overwriting any
@@ -173,6 +189,7 @@ func (s *Store) Restore(r io.Reader) error {
 		}
 		s.items[rec.Key] = e
 	}
+	s.compactLocked()
 	return nil
 }
 
@@ -236,4 +253,24 @@ func (s *Store) purgeExpiredLocked(now time.Time) {
 			delete(s.items, top.key)
 		}
 	}
+}
+
+// compactLocked drops stale heap entries once they outnumber the live ones.
+// Without it, refreshing one key's TTL over and over would leave an entry
+// behind every time, until the old deadlines pass. Rebuilding costs O(n), but
+// at least n/2 writes happen in between, so the cost per write stays constant.
+// The caller must hold s.mu for writing.
+func (s *Store) compactLocked() {
+	if len(s.expiries) < 64 || len(s.expiries) <= 2*len(s.items) {
+		return
+	}
+	live := s.expiries[:0]
+	for _, e := range s.expiries {
+		if s.items[e.key] == e {
+			live = append(live, e)
+		}
+	}
+	clear(s.expiries[len(live):])
+	s.expiries = live
+	heap.Init(&s.expiries)
 }

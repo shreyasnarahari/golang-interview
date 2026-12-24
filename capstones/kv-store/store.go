@@ -39,6 +39,8 @@ func (s *Store) Delete(key string) {
 
 // SetWithTTL stores value under key and expires it after ttl. Calling Set
 // or SetWithTTL on the same key replaces both the value and the deadline.
+// Memory use must depend on how many keys there are, not on how often they
+// are refreshed.
 func (s *Store) SetWithTTL(key, value string, ttl time.Duration) {
 	panic("TODO: implement SetWithTTL")
 }
@@ -49,9 +51,16 @@ func (s *Store) Len() int {
 	panic("TODO: implement Len")
 }
 
+// Resident returns the number of entries held in memory, whether or not they
+// have expired. It never purges anything. Compare it with Len to see what
+// expiration has not cleaned up yet.
+func (s *Store) Resident() int {
+	panic("TODO: implement Resident")
+}
+
 // Snapshot writes a serialized copy of all live keys to w. The format must
 // preserve each key's remaining TTL so that a restored store expires keys
-// on the original schedule.
+// on the original schedule. A slow w must not hold up other callers.
 func (s *Store) Snapshot(w io.Writer) error {
 	panic("TODO: implement Snapshot")
 }
@@ -64,8 +73,8 @@ func (s *Store) Restore(r io.Reader) error {
 }
 
 // StartSweeper launches a background goroutine that purges expired keys
-// every interval. It is optional: the store must behave correctly without
-// it (lazy expiration); the sweeper only bounds memory growth.
+// every interval, so that keys nobody asks for again still leave memory. It
+// is optional: Get and Len must be correct without it (lazy expiration).
 func (s *Store) StartSweeper(interval time.Duration) {
 	panic("TODO: implement StartSweeper")
 }

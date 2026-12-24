@@ -22,6 +22,10 @@ passes, including under `go test -race`.
    - `Get` on an expired key returns not-found.
    - `Len() int` returns the number of live keys and must **never** count
      expired ones, even if they have not been purged from memory.
+   - `Resident() int` returns the number of entries in memory, expired or
+     not. It makes the sweeper observable: `Len` cannot, because it is
+     correct with or without one.
+   - Refreshing a key's TTL any number of times must not grow memory.
 3. **Persistence**
    - `Snapshot(w io.Writer) error` — serialize all live keys.
    - `Restore(r io.Reader) error` — load a snapshot, overwriting same-named
@@ -31,6 +35,7 @@ passes, including under `go test -race`.
      counts against the TTL.
 4. **Concurrency**
    - All methods are safe for concurrent use.
+   - A slow `io.Writer` passed to `Snapshot` must not block other callers.
 
 The full contract is in the doc comments of `store.go`.
 
@@ -69,6 +74,11 @@ not the whole map. When a key is overwritten, its old heap entry becomes
 *stale*: skip it when it reaches the top instead of trying to remove it
 from the middle of the heap.
 
+Skipping is not enough by itself. A stale entry stays until its old deadline
+passes, so refreshing one session key's one-hour TTL a million times left a
+million entries and 69 MiB of heap. The reference rebuilds the heap whenever
+stale entries outnumber live ones.
+
 ### Snapshots and TTLs
 
 Serializing with `encoding/gob` (or `encoding/json`) is the easy part; the
@@ -79,6 +89,11 @@ keys on the original schedule. Also decide what Restore does with a key
 whose deadline passed in transit (restoring it with a past deadline and
 letting lazy expiry collect it is fine), and make Restore atomic: decode
 fully, then swap data in, so corrupt input leaves the store untouched.
+
+Never write to `w` while holding the lock. The writer may be a network
+connection, and then the slowest peer decides how long everyone else waits.
+Copy the records under the lock, release it, then encode. The price is memory
+for the copy.
 
 ## Stretch goals
 
