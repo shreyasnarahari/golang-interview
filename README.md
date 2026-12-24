@@ -2,6 +2,8 @@
 
 A structured, 80/20 study system for Go software engineering, backend, distributed systems, cloud-native (Kubernetes/Docker), and infrastructure developer interviews.
 
+Requires **Go 1.27.5** or newer. The module files pin that toolchain.
+
 ---
 
 ## 🎯 What's Here
