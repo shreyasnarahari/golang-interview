@@ -11,11 +11,15 @@
 //	GET key           -> "$<len>\r\n<value>\r\n" or "$-1\r\n" when missing
 //	DEL key [key ...] -> ":<n>\r\n" (number of keys actually removed)
 //	anything else     -> "-ERR <message>\r\n"
+//
+// A line may be at most 64 KiB long, including its terminator. The server
+// answers a longer one with an error and closes the connection.
 package miniredis
 
 import (
 	"context"
 	"net"
+	"time"
 )
 
 // Store is a thread-safe in-memory string key-value store.
@@ -56,6 +60,15 @@ type Stats struct {
 // Server is a mini Redis-like TCP server. The zero value is not usable;
 // construct one with NewServer.
 type Server struct {
+	// IdleTimeout is how long a client may take to send its next complete
+	// command before the server closes the connection. NewServer sets it to 5
+	// minutes. Do not change it after calling ListenAndServe.
+	IdleTimeout time.Duration
+	// WriteTimeout is how long sending one reply may take before the server
+	// closes the connection. NewServer sets it to 10 seconds. Do not change it
+	// after calling ListenAndServe.
+	WriteTimeout time.Duration
+
 	// TODO: add the fields your implementation needs (store, listener
 	// state, connection tracking, WaitGroup, atomic counters, ...).
 }

@@ -11,6 +11,9 @@
 //	GET key           -> "$<len>\r\n<value>\r\n" or "$-1\r\n" when missing
 //	DEL key [key ...] -> ":<n>\r\n" (number of keys actually removed)
 //	anything else     -> "-ERR <message>\r\n"
+//
+// A line may be at most 64 KiB long, including its terminator. The server
+// answers a longer one with an error and closes the connection.
 package miniredis
 
 import (
@@ -25,13 +28,19 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 const (
-	respOK   = "+OK\r\n"
-	respPong = "+PONG\r\n"
-	respNil  = "$-1\r\n"
+	respOK      = "+OK\r\n"
+	respPong    = "+PONG\r\n"
+	respNil     = "$-1\r\n"
+	respTooLong = "-ERR line too long\r\n"
 )
+
+// maxLine is the longest accepted command line, terminator included. It is
+// also the size of each connection's read buffer.
+const maxLine = 64 << 10
 
 // Store is a thread-safe in-memory string key-value store.
 type Store struct {
@@ -86,6 +95,15 @@ type Stats struct {
 // Server is a mini Redis-like TCP server. The zero value is not usable;
 // construct one with NewServer.
 type Server struct {
+	// IdleTimeout is how long a client may take to send its next complete
+	// command before the server closes the connection. NewServer sets it to 5
+	// minutes. Do not change it after calling ListenAndServe.
+	IdleTimeout time.Duration
+	// WriteTimeout is how long sending one reply may take before the server
+	// closes the connection. NewServer sets it to 10 seconds. Do not change it
+	// after calling ListenAndServe.
+	WriteTimeout time.Duration
+
 	store *Store
 
 	commands    atomic.Int64
@@ -101,7 +119,11 @@ type Server struct {
 
 // NewServer returns a Server backed by an empty Store.
 func NewServer() *Server {
-	return &Server{store: NewStore()}
+	return &Server{
+		IdleTimeout:  5 * time.Minute,
+		WriteTimeout: 10 * time.Second,
+		store:        NewStore(),
+	}
 }
 
 // ListenAndServe binds a TCP listener on addr and serves it, one goroutine
@@ -214,8 +236,8 @@ func (s *Server) closeAndDrain() {
 	s.wg.Wait()
 }
 
-// serveConn handles one client connection until the peer disconnects, the
-// connection errors, or the server shuts down.
+// serveConn handles one client connection until the peer disconnects, breaks a
+// limit or a deadline, or the server shuts down.
 func (s *Server) serveConn(conn net.Conn) {
 	defer func() {
 		s.trackConn(conn, false)
@@ -224,13 +246,26 @@ func (s *Server) serveConn(conn net.Conn) {
 		s.wg.Done()
 	}()
 
-	r := bufio.NewReader(conn)
+	r := bufio.NewReaderSize(conn, maxLine)
 	for {
-		line, err := r.ReadString('\n')
-		if err != nil {
+		if err := conn.SetReadDeadline(time.Now().Add(s.IdleTimeout)); err != nil {
 			return
 		}
-		if _, err := io.WriteString(conn, s.execute(line)); err != nil {
+		// ReadSlice never grows its buffer. ReadString would, for as long as a
+		// client keeps sending without a newline.
+		line, readErr := r.ReadSlice('\n')
+		tooLong := errors.Is(readErr, bufio.ErrBufferFull)
+		if readErr != nil && !tooLong {
+			return
+		}
+		reply := respTooLong
+		if !tooLong {
+			reply = s.execute(string(line))
+		}
+		if err := conn.SetWriteDeadline(time.Now().Add(s.WriteTimeout)); err != nil {
+			return
+		}
+		if _, err := io.WriteString(conn, reply); err != nil || tooLong {
 			return
 		}
 	}

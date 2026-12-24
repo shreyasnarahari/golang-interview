@@ -35,6 +35,8 @@ Rules:
 - Wrong argument counts return `-ERR ...`; an empty line returns `-ERR`.
 - Errors never close the connection; the client may keep sending commands.
 - One connection may carry unlimited sequential commands (keep-alive).
+- A line may be at most 64 KiB long, terminator included. A longer one gets
+  `-ERR line too long` and the connection is closed.
 
 ## API contract
 
@@ -59,6 +61,9 @@ go srv.ListenAndServePprof(ctx, "127.0.0.1:0") // pprof on a separate port
   `net/http/pprof` handlers (already registered on `http.DefaultServeMux`
   by importing the package) on a *separate* port; `nil` on graceful
   shutdown.
+- `Server.IdleTimeout` and `Server.WriteTimeout` — how long a client may take
+  to send its next complete command, and to accept one reply. `NewServer` sets
+  them to 5 minutes and 10 seconds. Set them before `ListenAndServe`.
 - `(*Server).Stats() Stats` — snapshot of `CommandsProcessed`,
   `ConnectionsTotal`, `ConnectionsActive`.
 
@@ -85,7 +90,17 @@ n := s.Del("k", "missing") // returns how many keys actually existed
    refused.
 4. **Observability**: `sync/atomic` counters (commands processed,
    connections total/active) and a pprof HTTP server on a separate port.
-5. **Race-clean**: every test passes with `-race`, which `make capstone` uses.
+5. **Bounded clients**: no client can make the server buffer without limit,
+   and none can hold a connection open by sending or reading nothing.
+6. **Race-clean**: every test passes with `-race`, which `make capstone` uses.
+
+## Known limits of the reference
+
+- **There is no connection cap.** Each connection costs a goroutine and a 64
+  KiB read buffer, so enough clients can still exhaust memory.
+- **Shutdown does not drain pipelined commands.** It closes connections at
+  once. Commands that a client has sent but the server has not read are lost,
+  and a reply in progress may be cut short.
 
 ## Design trade-offs (be ready to defend these)
 
@@ -103,6 +118,13 @@ n := s.Del("k", "missing") // returns how many keys actually existed
   `ReadString` calls on existing connections would hang forever; the
   `WaitGroup.Wait()` would never return. You must actively close in-flight
   conns to unblock their reads. This is the single most-missed piece.
+- **Why `ReadSlice` and not `ReadString`?** `ReadString` grows its buffer
+  until it finds a newline. A single client that sent 200 MiB without one grew
+  the first version of the reference to 197 MiB of heap. `ReadSlice` stops at
+  the size of the buffer.
+- **Why is the read deadline set once per command?** A deadline that is renewed
+  on every read lets a client hold a connection forever by sending one byte at
+  a time.
 - **Why pprof on a separate port?** Profiling endpoints are unauthenticated
   and can expose internals (goroutine stacks, heap). Never share a port —
   or a mux — with the data path.
@@ -132,9 +154,10 @@ n := s.Del("k", "missing") // returns how many keys actually existed
 
 ## Stretch goals
 
-- **Idle timeout**: `conn.SetReadDeadline` refreshed per command; closes
-  slowloris-style idle clients. Question: what happens to your shutdown
-  drain when deadlines are already unblocking reads?
+- **Connection cap**: limit how many clients are served at once. Decide what
+  the next one sees: a wait, an error reply, or a closed connection.
+- **Draining shutdown**: finish the commands that have already been read
+  before closing each connection, within a deadline.
 - **Full RESP request parsing**: accept `*<n>\r\n$<len>\r\n...` arrays so
   the real `redis-cli` can talk to your server.
 - **Key expiration**: `SET key value EX seconds` backed by a min-heap of
@@ -143,16 +166,17 @@ n := s.Del("k", "missing") // returns how many keys actually existed
   contention difference under `-race` + `go test -bench`.
 - **Metrics endpoint**: serve `/debug/vars` (expvar) or a JSON `/stats`
   next to pprof.
-- **Backpressure / slow clients**: per-conn write deadlines; what do you
-  do when a client never reads? (Redis has `client-output-buffer-limit`.)
+- **Slow clients**: buffer replies instead of writing each one, and decide what
+  to do when a client reads too slowly. (Redis has
+  `client-output-buffer-limit`.)
 
 ## Files
 
 - `server.go` — exercise stubs (`panic("TODO: implement ...")`). Make the
   tests green.
 - `server_test.go` — acceptance tests: PING/PONG round-trip, SET/GET/DEL,
-  unknown-command errors, 16 concurrent clients, graceful shutdown, stats,
-  pprof endpoint. Red until you implement.
+  unknown-command errors, 16 concurrent clients, graceful shutdown, limits and
+  deadlines, stats, pprof endpoint, and a fuzz test. Red until you implement.
 - `solution/` — reference implementation. It is graded with the same tests.
 - `grade.json` — known-wrong versions that the tests must reject.
 

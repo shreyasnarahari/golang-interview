@@ -5,5 +5,48 @@
   },
   "count": 3,
   "timeout": "30s",
-  "mutants": []
+  "mutants": [
+    {
+      "name": "no-drain",
+      "file": "solution/server.go",
+      "old": "\ts.mu.Unlock()\n\ts.wg.Wait()\n",
+      "new": "\ts.mu.Unlock()\n",
+      "why": "ListenAndServe returns while handlers are still running"
+    },
+    {
+      "name": "unbounded-line",
+      "file": "solution/server.go",
+      "old": "r.ReadSlice('\\n')",
+      "new": "r.ReadBytes('\\n')",
+      "why": "buffers a line of any length"
+    },
+    {
+      "name": "del-counts-missing",
+      "file": "solution/server.go",
+      "old": "\t\t\tdelete(s.m, k)\n\t\t\tremoved++\n\t\t}",
+      "new": "\t\t\tdelete(s.m, k)\n\t\t}\n\t\tremoved++",
+      "why": "DEL counts keys that did not exist"
+    },
+    {
+      "name": "no-read-deadline",
+      "file": "solution/server.go",
+      "old": "conn.SetReadDeadline(time.Now().Add(s.IdleTimeout))",
+      "new": "conn.SetReadDeadline(time.Time{})",
+      "why": "a silent client holds its connection forever"
+    },
+    {
+      "name": "no-write-deadline",
+      "file": "solution/server.go",
+      "old": "conn.SetWriteDeadline(time.Now().Add(s.WriteTimeout))",
+      "new": "conn.SetWriteDeadline(time.Time{})",
+      "why": "a client that never reads blocks its handler forever"
+    },
+    {
+      "name": "get-without-key",
+      "file": "solution/server.go",
+      "old": "if len(args) != 1 {",
+      "new": "if len(args) > 1 {",
+      "why": "GET without a key crashes the whole server"
+    }
+  ]
 }
