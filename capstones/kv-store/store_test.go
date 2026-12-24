@@ -170,3 +170,9 @@ func TestConcurrentAccess(t *testing.T) {
 
 	wg.Wait()
 }
+
+func TestStopWithoutStart(t *testing.T) {
+	s := NewStore()
+	s.Stop() // must not panic or block
+	s.Stop() // and must be safe to call twice
+}

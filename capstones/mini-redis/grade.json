@@ -1,0 +1,9 @@
+{
+  "package": ".",
+  "replace": {
+    "server.go": "solution/server.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

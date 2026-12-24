@@ -65,7 +65,7 @@ func FuzzIsPalindrome(f *testing.F) {
 - **Run fuzzing**: `go test -fuzz=FuzzIsPalindrome -fuzztime=30s` (`-fuzztime` bounds the run; without it fuzzing continues until interrupted).
 - **Crashers**: failing inputs are written to `testdata/fuzz/FuzzIsPalindrome/<hash>` and automatically replayed by every future `go test` run — a built-in regression suite.
 
-See `solutions/p15_fuzz_test.go` for a working `FuzzIsPalindrome` example.
+See `exercises/p15_fuzz_test.go` for a working `FuzzIsPalindrome` example.
 
 ### 5. Structured Logging with `log/slog` (Go 1.21+)
 `slog` is the standard library's structured, leveled logger. Attributes are passed as alternating key-value pairs:

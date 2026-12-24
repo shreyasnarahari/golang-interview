@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p05_escape_analysis.go": "solutions/p05_escape_analysis.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

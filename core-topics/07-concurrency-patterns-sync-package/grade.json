@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p07_sync_patterns.go": "solutions/p07_sync_patterns.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

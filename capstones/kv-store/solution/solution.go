@@ -1,6 +1,6 @@
-// Package solution is the reference implementation of the in-memory
+// Package kvstore is the reference implementation of the in-memory
 // key-value store capstone.
-package solution
+package kvstore
 
 import (
 	"container/heap"

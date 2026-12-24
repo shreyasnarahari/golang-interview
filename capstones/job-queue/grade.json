@@ -1,0 +1,9 @@
+{
+  "package": ".",
+  "replace": {
+    "queue.go": "solution/queue.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

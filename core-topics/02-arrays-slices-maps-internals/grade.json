@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p02_slices_maps.go": "solutions/p02_slices_maps.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

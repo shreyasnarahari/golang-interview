@@ -1,4 +1,4 @@
-package solutions
+package exercises
 
 type UserData struct {
 	ID   int

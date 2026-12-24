@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p11_scheduler.go": "solutions/p11_scheduler.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

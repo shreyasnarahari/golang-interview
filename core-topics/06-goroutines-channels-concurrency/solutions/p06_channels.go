@@ -1,4 +1,4 @@
-package solutions
+package exercises
 
 // SumWithGoroutines computes total sum of integer slice using two concurrent goroutines.
 func SumWithGoroutines(nums []int) int {

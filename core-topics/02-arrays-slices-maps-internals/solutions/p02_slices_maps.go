@@ -1,4 +1,4 @@
-package solutions
+package exercises
 
 // SafeAppend3Index creates a sub-slice with restricted capacity to force reallocation on append.
 func SafeAppend3Index(src []int, start, end int, valToAppend int) []int {

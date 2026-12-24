@@ -85,7 +85,7 @@ n := s.Del("k", "missing") // returns how many keys actually existed
    refused.
 4. **Observability**: `sync/atomic` counters (commands processed,
    connections total/active) and a pprof HTTP server on a separate port.
-5. **Race-clean**: `go test -race ./capstones/mini-redis/solution/` passes.
+5. **Race-clean**: every test passes with `-race`, which `make capstone` uses.
 
 ## Design trade-offs (be ready to defend these)
 
@@ -153,11 +153,12 @@ n := s.Del("k", "missing") // returns how many keys actually existed
 - `server_test.go` — acceptance tests: PING/PONG round-trip, SET/GET/DEL,
   unknown-command errors, 16 concurrent clients, graceful shutdown, stats,
   pprof endpoint. Red until you implement.
-- `solution/` — reference implementation, green including `-race`.
+- `solution/` — reference implementation. It is graded with the same tests.
+- `grade.json` — known-wrong versions that the tests must reject.
 
 ## Running
 
 ```sh
-go test ./capstones/mini-redis/            # your implementation (red until done)
-go test -race ./capstones/mini-redis/solution/   # reference, green
+make capstone C=mini-redis               # your code: PASS, FAIL or TODO per test
+go run ./tools/grade -unit mini-redis    # the reference solution
 ```

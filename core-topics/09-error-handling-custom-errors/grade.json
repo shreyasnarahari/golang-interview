@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p09_errors.go": "solutions/p09_errors.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

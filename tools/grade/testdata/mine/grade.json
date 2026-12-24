@@ -1,0 +1,1 @@
+{ "package": "./exercises", "replace": {"exercises/add.go": "solutions/add.go"} }

@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p15_testing.go": "solutions/p15_testing.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p12_gc_tuning.go": "solutions/p12_gc_tuning.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

@@ -1,0 +1,7 @@
+{
+  "package": "./exercises", "replace": {"exercises/add.go": "solutions/add.go"},
+  "mutants": [
+    {"name": "gone", "file": "solutions/add.go", "old": "return a + b", "new": "return a", "why": "the solution no longer has this text"},
+    {"name": "ambiguous", "file": "solutions/add.go", "old": "sum", "new": "total", "why": "matches more than once"}
+  ]
+}

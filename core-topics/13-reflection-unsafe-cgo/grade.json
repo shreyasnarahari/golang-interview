@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p13_unsafe.go": "solutions/p13_unsafe.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

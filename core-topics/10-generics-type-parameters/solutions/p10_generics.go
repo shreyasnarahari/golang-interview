@@ -1,4 +1,4 @@
-package solutions
+package exercises
 
 // Stack represents a generic LIFO stack.
 // It is NOT safe for concurrent use; guard it with a sync.Mutex if shared across goroutines.

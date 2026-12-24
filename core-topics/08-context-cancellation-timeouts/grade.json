@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p08_context.go": "solutions/p08_context.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

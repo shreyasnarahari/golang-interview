@@ -1,0 +1,9 @@
+{
+  "package": ".",
+  "replace": {
+    "store.go": "solution/solution.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

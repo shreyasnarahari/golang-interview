@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p06_channels.go": "solutions/p06_channels.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

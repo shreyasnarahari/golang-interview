@@ -114,5 +114,4 @@ fully, then swap data in, so corrupt input leaves the store untouched.
 
 `solution/` contains a complete implementation (single `RWMutex`,
 `container/heap` deadline tracking, gob snapshots with absolute deadlines,
-optional ticker-based sweeper) with the same test suite, green under
-`-race`.
+optional ticker-based sweeper). It is graded with the same tests as your code.

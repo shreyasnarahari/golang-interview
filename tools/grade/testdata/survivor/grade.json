@@ -1,0 +1,6 @@
+{
+  "package": "./exercises", "replace": {"exercises/add.go": "solutions/add.go"},
+  "mutants": [
+    {"name": "always-five", "file": "solutions/add.go", "old": "a + b\n", "new": "5\n", "why": "ignores its arguments"}
+  ]
+}

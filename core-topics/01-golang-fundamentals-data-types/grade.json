@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p01_fundamentals.go": "solutions/p01_fundamentals.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

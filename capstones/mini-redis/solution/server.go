@@ -1,4 +1,4 @@
-// Package solution is the reference implementation of the mini-redis
+// Package miniredis is the reference implementation of the mini-redis
 // capstone: a miniature Redis-like TCP server speaking a line-based,
 // RESP-inspired protocol.
 //
@@ -11,7 +11,7 @@
 //	GET key           -> "$<len>\r\n<value>\r\n" or "$-1\r\n" when missing
 //	DEL key [key ...] -> ":<n>\r\n" (number of keys actually removed)
 //	anything else     -> "-ERR <message>\r\n"
-package solution
+package miniredis
 
 import (
 	"bufio"

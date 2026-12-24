@@ -1,0 +1,9 @@
+{
+  "package": ".",
+  "replace": {
+    "limiter.go": "solution/limiter.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

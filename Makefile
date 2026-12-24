@@ -1,12 +1,13 @@
 # golang-interview — common tasks
 #
 # make build          compile all packages
-# make test           run the reference solution tests (green)
-# make race           solution tests under the race detector
+# make test           check every reference solution (always with -race)
+# make race           the same as make test
+# make grade          check every solution, and that known-wrong versions fail
 # make vet            go vet all packages
 # make fmt            fail if any file is not gofmt-clean
-# make exercise T=06  run module 06's exercise tests (red until you implement the stubs)
-# make capstone C=rate-limiter  run a capstone's acceptance tests (red until implemented)
+# make exercise T=06  grade your own code in module 06: PASS, FAIL or TODO per test
+# make capstone C=rate-limiter  grade your own code in a capstone
 # make mdcheck        compile-check complete Go programs embedded in markdown
 # make anki           export question banks to anki.tsv (Anki-importable deck)
 # make tools          install the pinned linter and vulnerability checker in .bin/
@@ -14,7 +15,7 @@
 # make vuln           govulncheck
 # make ci             everything CI runs
 
-.PHONY: build test race vet fmt exercise capstone mdcheck anki tools lint vuln ci
+.PHONY: build test race grade vet fmt exercise capstone mdcheck anki tools lint vuln ci
 
 # Tool versions are pinned here and nowhere else. CI installs them with
 # `make tools`. They are not `tool` directives in go.mod, because golangci-lint
@@ -26,11 +27,11 @@ TOOLS := $(CURDIR)/.bin
 build:
 	go build ./...
 
-test:
-	go test ./core-topics/*/solutions/ ./capstones/*/solution/
+test race:
+	go run ./tools/grade -solutions
 
-race:
-	go test -race -count=3 ./core-topics/*/solutions/ ./capstones/*/solution/
+grade:
+	go run ./tools/grade
 
 vet:
 	go vet ./...
@@ -40,11 +41,11 @@ fmt:
 
 exercise:
 	@if [ -z "$(T)" ]; then echo "usage: make exercise T=06"; exit 1; fi
-	go test -v ./core-topics/$(T)-*/exercises/
+	go run ./tools/grade -mine $(T)
 
 capstone:
 	@if [ -z "$(C)" ]; then echo "usage: make capstone C=rate-limiter"; exit 1; fi
-	go test -v ./capstones/$(C)/
+	go run ./tools/grade -mine $(C)
 
 mdcheck:
 	go run ./tools/mdcheck
@@ -64,4 +65,4 @@ vuln:
 	@test -x $(TOOLS)/govulncheck || { echo "govulncheck is not installed; run: make tools"; exit 1; }
 	$(TOOLS)/govulncheck ./...
 
-ci: fmt vet build test mdcheck
+ci: fmt vet lint build test mdcheck

@@ -1,0 +1,6 @@
+{
+  "package": "./exercises", "replace": {"exercises/add.go": "solutions/add.go"},
+  "mutants": [
+    {"name": "never-graded", "file": "solutions/add.go", "old": "return sum", "new": "return 0", "why": "skipped, because the solution fails"}
+  ]
+}

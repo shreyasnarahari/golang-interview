@@ -1,4 +1,4 @@
-// Package solution is the reference implementation of the worker-pool /
+// Package jobqueue is the reference implementation of the worker-pool /
 // job-queue capstone: a bounded worker pool with context-aware submission,
 // graceful draining shutdown, per-job panic recovery, and error collection.
 //
@@ -10,7 +10,7 @@
 //   - jobs is closed only while holding the write lock, after every
 //     submitter has released its read lock, so no goroutine can ever send
 //     on the closed jobs channel (which would panic).
-package solution
+package jobqueue
 
 import (
 	"context"

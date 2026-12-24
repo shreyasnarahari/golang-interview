@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p03_defer_panic.go": "solutions/p03_defer_panic.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

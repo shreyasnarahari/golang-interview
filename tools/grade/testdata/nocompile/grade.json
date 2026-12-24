@@ -1,0 +1,6 @@
+{
+  "package": "./exercises", "replace": {"exercises/add.go": "solutions/add.go"},
+  "mutants": [
+    {"name": "typo", "file": "solutions/add.go", "old": "return sum", "new": "return summ", "why": "does not compile"}
+  ]
+}

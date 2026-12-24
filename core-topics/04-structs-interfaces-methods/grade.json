@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p04_interfaces.go": "solutions/p04_interfaces.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}

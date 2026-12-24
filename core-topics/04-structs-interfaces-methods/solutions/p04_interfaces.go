@@ -1,4 +1,4 @@
-package solutions
+package exercises
 
 type Speaker interface {
 	Speak() string

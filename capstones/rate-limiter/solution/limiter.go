@@ -1,7 +1,7 @@
-// Package solution is the reference implementation for the rate-limiter
+// Package ratelimiter is the reference implementation for the rate-limiter
 // capstone: thread-safe per-key rate limiters (token bucket and sliding
 // window counter) with lazy and background eviction of idle keys.
-package solution
+package ratelimiter
 
 import (
 	"sync"
@@ -53,7 +53,7 @@ type bucket struct {
 // per is not positive.
 func NewTokenBucket(rate int, per time.Duration) *TokenBucket {
 	if rate <= 0 || per <= 0 {
-		panic("solution: rate and per must be positive")
+		panic("ratelimiter: rate and per must be positive")
 	}
 	return &TokenBucket{
 		rate:    float64(rate) / float64(per),
@@ -140,7 +140,7 @@ type windowCounter struct {
 // positive.
 func NewSlidingWindow(limit int, window time.Duration) *SlidingWindow {
 	if limit <= 0 || window <= 0 {
-		panic("solution: limit and window must be positive")
+		panic("ratelimiter: limit and window must be positive")
 	}
 	return &SlidingWindow{
 		limit:    float64(limit),

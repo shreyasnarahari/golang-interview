@@ -65,12 +65,11 @@ Semantics that the tests pin down:
 `limiter.go` (package `ratelimiter`) is the stub: the full exported API
 with doc comments, every body `panic("TODO: implement ...")`. The
 acceptance tests in `limiter_test.go` are red by design. Make them green,
-then compare with `solution/` (package `solution`), which passes the same
-tests including `-race -count=3`.
+then compare with `solution/`, which is graded with the same tests.
 
 ```text
-go test ./capstones/rate-limiter/            # red until you implement
-go test -race ./capstones/rate-limiter/solution/
+make capstone C=rate-limiter               # your code: PASS, FAIL or TODO per test
+go run ./tools/grade -unit rate-limiter    # the reference solution
 ```
 
 ## Design notes and trade-offs
@@ -109,10 +108,10 @@ wall-clock jumps — mention this; interviewers ask.
 
 ## Stretch goals
 
-Benchmarks live in `solution/bench_test.go`:
+Benchmarks live in `bench_test.go` and run against your implementation:
 
 ```text
-go test -run=^$ -bench=. -benchmem ./capstones/rate-limiter/solution/
+go test -run='^$' -bench=. -benchmem ./capstones/rate-limiter/
 ```
 
 - Show the hot path is **0 allocs/op** once a key's bucket exists (the map

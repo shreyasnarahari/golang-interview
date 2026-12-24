@@ -19,17 +19,16 @@ machinery yourself is the point of the exercise.
 capstones/job-queue/
 ├── queue.go            # exercise stub: full API + doc comments, bodies panic TODO
 ├── queue_test.go       # acceptance tests (RED until you implement the stub)
-├── solution/
-│   ├── queue.go        # reference implementation (GREEN, race-clean)
-│   └── queue_test.go   # the same tests
+├── solution/queue.go   # reference implementation
+├── grade.json          # known-wrong versions that the tests must reject
 └── README.md           # this spec
 ```
 
-Run the exercise tests from the repo root:
+Run the tests from the repo root:
 
 ```sh
-go test ./capstones/job-queue/            # red until implemented
-go test -race -count=3 ./capstones/job-queue/solution/
+make capstone C=job-queue                 # your code: PASS, FAIL or TODO per test
+go run ./tools/grade -unit job-queue      # the reference solution
 ```
 
 ## Requirements

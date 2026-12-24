@@ -1,0 +1,9 @@
+{
+  "package": "./exercises",
+  "replace": {
+    "exercises/p14_profiling.go": "solutions/p14_profiling.go"
+  },
+  "count": 3,
+  "timeout": "30s",
+  "mutants": []
+}
