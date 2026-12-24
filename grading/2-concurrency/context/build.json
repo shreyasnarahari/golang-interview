@@ -1,0 +1,63 @@
+{
+  "replace": {
+    "fetch.go": "../solution/build/fetch.go"
+  },
+  "count": 3,
+  "timeout": "20s",
+  "mutants": [
+    {
+      "name": "sleeps-through-cancellation",
+      "old": "\t\tselect {\n\t\tcase <-time.After(f.pause(k)):\n\t\tcase <-ctx.Done():\n\t\t\treturn \"\", context.Cause(ctx)\n\t\t}\n",
+      "new": "\t\ttime.Sleep(f.pause(k))\n",
+      "why": "the pause does not notice the end of the context"
+    },
+    {
+      "name": "retries-everything",
+      "old": "if k >= f.o.MaxAttempts || !errors.Is(err, ErrAttemptTimeout) && !f.o.Retryable(err) {",
+      "new": "if k >= f.o.MaxAttempts {",
+      "why": "permanent errors are repeated"
+    },
+    {
+      "name": "no-jitter",
+      "old": "return rand.N(limit + 1)",
+      "new": "return limit + rand.N[time.Duration](1)",
+      "why": "all clients come back at the same moment"
+    },
+    {
+      "name": "overflows",
+      "old": "\tif shift := k - 1; shift < 63 && f.o.BaseDelay <= f.o.MaxDelay>>shift {\n\t\tlimit = f.o.BaseDelay << shift\n\t}\n\treturn rand.N(limit + 1)",
+      "new": "\tif d := f.o.BaseDelay << (k - 1); d < limit {\n\t\tlimit = d\n\t}\n\treturn rand.N(max(limit, 0) + 1)",
+      "why": "the pause becomes negative after many attempts"
+    },
+    {
+      "name": "loses-the-cause",
+      "old": "context.WithTimeoutCause(ctx, f.o.Timeout, ErrDeadline)",
+      "new": "context.WithTimeout(ctx, f.o.Timeout)",
+      "why": "the overall deadline looks like any other"
+    },
+    {
+      "name": "timeout-cancels-siblings",
+      "old": "\t\tif ctx.Err() != nil {\n\t\t\treturn \"\", context.Cause(ctx)\n\t\t}\n\t\tif k",
+      "new": "\t\tif ctx.Err() != nil || errors.Is(err, ErrAttemptTimeout) {\n\t\t\treturn \"\", err\n\t\t}\n\t\tif k",
+      "why": "one slow attempt ends the whole fetch"
+    },
+    {
+      "name": "limit-per-call",
+      "old": "\tresults := make([]string, len(names))\n",
+      "new": "\tf = &Fetcher{f.get, f.o, make(chan struct{}, f.o.Parallel)}\n\tresults := make([]string, len(names))\n",
+      "why": "each call of Fetch has its own places"
+    },
+    {
+      "name": "holds-its-place",
+      "old": "\t\tselect {\n\t\tcase <-time.After(f.pause(k)):\n\t\tcase <-ctx.Done():\n\t\t\treturn \"\", context.Cause(ctx)\n\t\t}\n",
+      "new": "\t\tf.slots <- struct{}{}\n\t\tselect {\n\t\tcase <-time.After(f.pause(k)):\n\t\tcase <-ctx.Done():\n\t\t}\n\t\t<-f.slots\n",
+      "why": "a pause occupies one of the places"
+    },
+    {
+      "name": "failure-does-not-stop-others",
+      "old": "\tctx, cancel := context.WithCancelCause(ctx)\n\tdefer cancel(nil)\n\n\tresults := make([]string, len(names))\n\tvar failed atomic.Bool\n\tvar wg sync.WaitGroup\n\tfor i, name := range names {\n\t\twg.Go(func() {\n\t\t\tval, err := f.fetchOne(ctx, name)",
+      "new": "\tlimited := ctx\n\tctx, cancel := context.WithCancelCause(ctx)\n\tdefer cancel(nil)\n\n\tresults := make([]string, len(names))\n\tvar failed atomic.Bool\n\tvar wg sync.WaitGroup\n\tfor i, name := range names {\n\t\twg.Go(func() {\n\t\t\tval, err := f.fetchOne(limited, name)",
+      "why": "Fetch waits for everybody after a failure"
+    }
+  ]
+}

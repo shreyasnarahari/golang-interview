@@ -1,0 +1,57 @@
+{
+  "replace": {
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "count": 3,
+  "timeout": "10s",
+  "mutants": [
+    {
+      "name": "query-asks-err",
+      "old": "\t\treturn context.Cause(ctx)\n\t}\n\treturn err\n}\n\n// Detach",
+      "new": "\t\tif errors.Is(err, context.DeadlineExceeded) {\n\t\t\treturn ErrTimeout\n\t\t}\n\t\treturn context.Cause(ctx)\n\t}\n\treturn err\n}\n\n// Detach",
+      "why": "every deadline looks like our own"
+    },
+    {
+      "name": "query-hides-other-errors",
+      "old": "if err != nil && ctx.Err() != nil && errors.Is(err, ctx.Err()) {",
+      "new": "if err != nil && ctx.Err() != nil {",
+      "why": "replaces any error once the time is up"
+    },
+    {
+      "name": "query-loses-the-cause",
+      "old": "ctx, cancel := context.WithTimeoutCause(ctx, timeout, ErrTimeout)",
+      "new": "ctx, cancel := context.WithTimeout(ctx, timeout)",
+      "why": "returns the plain error of the context"
+    },
+    {
+      "name": "detach-loses-values",
+      "old": "context.WithoutCancel(ctx)",
+      "new": "context.Background()",
+      "why": "starts from an empty context"
+    },
+    {
+      "name": "detach-keeps-cancellation",
+      "old": "context.WithTimeout(context.WithoutCancel(ctx), timeout)",
+      "new": "context.WithTimeout(ctx, timeout)",
+      "why": "ends with the request"
+    },
+    {
+      "name": "read-leaves-the-deadline",
+      "old": "\tif err := conn.SetReadDeadline(time.Time{}); err != nil {\n\t\treturn n, err\n\t}\n",
+      "new": "",
+      "why": "the next read fails at once"
+    },
+    {
+      "name": "read-stays-registered",
+      "old": "\tif stop() {\n",
+      "new": "\tif _ = stop; ctx.Err() == nil {\n",
+      "why": "a later cancellation still sets the deadline"
+    },
+    {
+      "name": "read-ignores-ctx",
+      "old": "\t\t_ = conn.SetReadDeadline(time.Now()) // wakes up the Read\n",
+      "new": "",
+      "why": "waits for data for ever"
+    }
+  ]
+}
