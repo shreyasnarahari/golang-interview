@@ -1,0 +1,43 @@
+{
+  "replace": {
+    "history.go": "../solution/build/history.go"
+  },
+  "mutants": [
+    {
+      "name": "pop-keeps-the-value",
+      "old": "\t*slot = zero // the ring must not keep it alive\n",
+      "new": "",
+      "why": "the slot still refers to the value"
+    },
+    {
+      "name": "clear-keeps-the-values",
+      "old": "\tclear(r.slots) // sets every element to its zero value\n",
+      "new": "",
+      "why": "only the counters are set back"
+    },
+    {
+      "name": "wrong-wrap",
+      "old": "r.first = (r.first + 1) % len(r.slots)\n\tr.n--",
+      "new": "r.first = (r.first + 1) % max(len(r.slots)-1, 1)\n\tr.n--",
+      "why": "the last slot is never used"
+    },
+    {
+      "name": "newest-goes",
+      "old": "\t*r.at(r.n) = v\n\tif r.n == len(r.slots) {\n\t\tr.first = (r.first + 1) % len(r.slots)\n\t} else {\n\t\tr.n++\n\t}",
+      "new": "\tif r.n < len(r.slots) {\n\t\t*r.at(r.n) = v\n\t\tr.n++\n\t}",
+      "why": "a full ring refuses new values"
+    },
+    {
+      "name": "ignores-break",
+      "old": "\t\t\tif !yield(*r.at(i)) {\n\t\t\t\treturn\n\t\t\t}",
+      "new": "\t\t\tyield(*r.at(i))",
+      "why": "the iterator calls yield after it returned false"
+    },
+    {
+      "name": "exposes-its-array",
+      "old": "\tout := make([]T, 0, r.n)\n",
+      "new": "\tif r.first == 0 {\n\t\treturn r.slots[:r.n]\n\t}\n\tout := make([]T, 0, r.n)\n",
+      "why": "the caller can change the ring"
+    }
+  ]
+}

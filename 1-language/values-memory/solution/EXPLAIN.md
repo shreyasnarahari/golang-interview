@@ -1,0 +1,7 @@
+# Answers: values and memory
+
+1. With capacity 4, `b[3]` is 2. Both calls of `append` find room and write into the same slot of the same array, and the second one wins. With `make([]int, 3)`, the capacity is 3, each `append` allocates an array of its own, and `b[3]` is 1. The code is the same. Whether memory is shared depends on the capacity.
+2. The caller's slice has its own length, which the function cannot change. So the caller never sees the new elements in `len`. If the capacity was enough, the function has written into the caller's array, beyond its length. This becomes visible if the caller appends or slices up to the capacity. Changes to *existing* elements are visible, unless an earlier `append` has moved the function's slice to a new array.
+3. The first line is a substring and shares the memory of the whole file. As long as the line is in use, the 50 MB stay. `strings.Clone(line)` copies the few bytes, and the file can go.
+4. For all strings with invalid UTF-8: each invalid byte becomes U+FFFD, which has three bytes. The second problem is the time: each `+=` copies everything that is there already, so the work grows with the square of the length. Use a `strings.Builder`, or work on bytes if you do not need characters.
+5. The element is still in the array, beyond the length. The garbage collector sees the whole array and keeps the object alive, until the slot is overwritten. Set it to nil first: `s[len(s)-1] = nil`.

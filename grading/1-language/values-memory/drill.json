@@ -1,0 +1,49 @@
+{
+  "replace": {
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "mutants": [
+    {
+      "name": "shares-the-capacity",
+      "old": "return s[:i:i], s[i:]",
+      "new": "return s[:i], s[i:]",
+      "why": "append to the first part writes into the second one"
+    },
+    {
+      "name": "copies",
+      "old": "return s[:i:i], s[i:]",
+      "new": "return append([]int{}, s[:i]...), append([]int{}, s[i:]...)",
+      "why": "the parts have memory of their own"
+    },
+    {
+      "name": "keeps-the-document",
+      "old": "return strings.Clone(line)",
+      "new": "_ = strings.Clone(line)\n\treturn line",
+      "why": "the title shares the memory of the whole text"
+    },
+    {
+      "name": "replaces-invalid-bytes",
+      "old": "\t\t_, size := utf8.DecodeLastRuneInString(s)\n\t\tb = append(b, s[len(s)-size:]...)",
+      "new": "\t\tr, size := utf8.DecodeLastRuneInString(s)\n\t\tb = utf8.AppendRune(b, r)",
+      "why": "an invalid byte becomes three others"
+    },
+    {
+      "name": "reverses-bytes",
+      "old": "_, size := utf8.DecodeLastRuneInString(s)",
+      "new": "size := min(1, utf8.UTFMax)",
+      "why": "characters of several bytes are torn apart"
+    },
+    {
+      "name": "two-empty-labels",
+      "old": "\tif text == \"\" {\n\t\treturn Label{}\n\t}\n",
+      "new": "",
+      "why": "the zero Label differs from the one for the empty text"
+    },
+    {
+      "name": "zero-label-panics",
+      "old": "\tif l == (Label{}) {\n\t\treturn \"\" // Value would panic\n\t}\n",
+      "new": "",
+      "why": "the zero Label has no text"
+    }
+  ]
+}
