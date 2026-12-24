@@ -1,0 +1,45 @@
+{
+  "replace": {
+    "logline.go": "../solution/build/logline.go"
+  },
+  "count": 2,
+  "noRace": true,
+  "mutants": [
+    {
+      "name": "local-time",
+      "old": "t.UTC().AppendFormat",
+      "new": "t.AppendFormat",
+      "why": "the time is not converted to UTC"
+    },
+    {
+      "name": "allocates-for-quoting",
+      "old": "return strconv.AppendQuote(dst, s)",
+      "new": "return append(dst, strconv.Quote(s)...)",
+      "why": "quoted strings are built separately"
+    },
+    {
+      "name": "forgets-the-equals-sign",
+      "old": " || c == '\"' || c == '='",
+      "new": " || c == '\"'",
+      "why": "a value with = is not quoted"
+    },
+    {
+      "name": "newline-injection",
+      "old": "c <= ' '",
+      "new": "c == ' '",
+      "why": "a control character ends the line early"
+    },
+    {
+      "name": "empty-is-nothing",
+      "old": "if s == \"\" || !plain(s) {",
+      "new": "if !plain(s) {",
+      "why": "an empty value disappears"
+    },
+    {
+      "name": "forgets-delete",
+      "old": "c > '~'",
+      "new": "c > 0x7f",
+      "why": "the character DEL is written as it is"
+    }
+  ]
+}

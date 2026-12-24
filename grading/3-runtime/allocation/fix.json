@@ -1,0 +1,26 @@
+{
+  "replace": {
+    "traffic.go": "../solution/fix/traffic.go"
+  },
+  "noRace": true,
+  "fix": {
+    "original": {
+      "traffic.go": "traffic.go.txt"
+    },
+    "check": "check_test.go.txt"
+  },
+  "mutants": [
+    {
+      "name": "assigns-with-a-converted-key",
+      "old": "\tif sum := sums[string(path)]; sum != nil {\n\t\t*sum += n\n\t\treturn nil\n\t}\n",
+      "new": "\tif sum := sums[string(path)]; sum != nil {\n\t\tn += *sum\n\t}\n",
+      "why": "each line still allocates the path"
+    },
+    {
+      "name": "long-lines-break",
+      "old": "\t\t\tlong = append(long, line...)\n\t\t\tline = long\n",
+      "new": "\t\t\tlong = append(long, line...)\n",
+      "why": "a line that does not fit into the buffer is cut"
+    }
+  ]
+}

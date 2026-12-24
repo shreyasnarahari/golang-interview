@@ -1,0 +1,90 @@
+package traffic
+
+import (
+	"fmt"
+	"io"
+	"maps"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/iotest"
+)
+
+// original is the program as it was given.
+func original(r io.Reader) (map[string]int64, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	sums := make(map[string]int64)
+	for i, line := range strings.Split(string(data), "\n") {
+		if line == "" {
+			continue
+		}
+		fields := strings.Split(line, " ")
+		if len(fields) != 4 {
+			return nil, fmt.Errorf("line %d: %d fields; want 4", i+1, len(fields))
+		}
+		n, err := strconv.ParseInt(fields[3], 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %w", i+1, err)
+		}
+		path := fmt.Sprintf("%s", fields[1])
+		sums[path] += n
+	}
+	return sums, nil
+}
+
+func sample(lines int) string {
+	var b strings.Builder
+	for i := range lines {
+		fmt.Fprintf(&b, "GET /page/%d 200 %d\n", i%50, i)
+	}
+	return b.String()
+}
+
+func TestSameResults(t *testing.T) {
+	long := "GET /" + strings.Repeat("x", 100_000) + " 200 5\n"
+	for _, in := range []string{
+		"", "\n\n", sample(1000), strings.TrimSuffix(sample(3), "\n"), long + sample(5) + long,
+		"GET /a 200 -5\nGET /a 200 +7\n", "GET  200 1\n   4\n",
+		"GET /a 200\n", "GET /a 200 1 x\n", "\nGET /a 200 1x\n", "GET /a 200 99999999999999999999\n", "GET /a 200 1\r\n", "x",
+	} {
+		for name, r := range map[string]func() io.Reader{
+			"at once":  func() io.Reader { return strings.NewReader(in) },
+			"in parts": func() io.Reader { return iotest.HalfReader(strings.NewReader(in)) },
+		} {
+			want, wantErr := original(strings.NewReader(in))
+			got, err := Sum(r())
+			if fmt.Sprint(err) != fmt.Sprint(wantErr) || !maps.Equal(got, want) {
+				t.Errorf("input %.40q (%s): %v, %v; want %v, %v", in, name, len(got), err, len(want), wantErr)
+			}
+		}
+	}
+	if _, err := Sum(iotest.ErrReader(iotest.ErrTimeout)); err == nil {
+		t.Error("a read error was ignored")
+	}
+}
+
+func TestATenthOfTheAllocations(t *testing.T) {
+	in := sample(5000)
+	cost := func(f func(io.Reader) (map[string]int64, error)) testing.BenchmarkResult {
+		return testing.Benchmark(func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := f(strings.NewReader(in)); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+	before, after := cost(original), cost(Sum)
+	t.Logf("before: %d allocations, %d bytes; after: %d allocations, %d bytes",
+		before.AllocsPerOp(), before.AllocedBytesPerOp(), after.AllocsPerOp(), after.AllocedBytesPerOp())
+	if after.AllocsPerOp()*10 > before.AllocsPerOp() {
+		t.Errorf("%d allocations; want at most a tenth of %d", after.AllocsPerOp(), before.AllocsPerOp())
+	}
+	if after.AllocedBytesPerOp()*10 > before.AllocedBytesPerOp() {
+		t.Errorf("%d bytes; want at most a tenth of %d", after.AllocedBytesPerOp(), before.AllocedBytesPerOp())
+	}
+}

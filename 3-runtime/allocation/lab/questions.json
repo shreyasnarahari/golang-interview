@@ -1,0 +1,71 @@
+{
+  "questions": [
+    {
+      "id": "fprintln-constant",
+      "ask": "fmt.Fprintln(io.Discard, 42)",
+      "unit": "allocations"
+    },
+    {
+      "id": "any-changing",
+      "ask": "sink = i, where sink is a global variable of type any and i is an int that changes and is larger than 255",
+      "unit": "allocations"
+    },
+    {
+      "id": "make-4",
+      "ask": "s := make([]int, n) with n = 4, not a constant, used only in this function",
+      "unit": "allocations"
+    },
+    {
+      "id": "make-16",
+      "ask": "the same with n = 16",
+      "unit": "allocations"
+    },
+    {
+      "id": "pointer-inlined",
+      "ask": "p := newPoint(1); use(p.x), where newPoint returns &point{x, x} and is small enough to be inlined",
+      "unit": "allocations"
+    },
+    {
+      "id": "pointer-not-inlined",
+      "ask": "the same, but newPoint has the comment //go:noinline",
+      "unit": "allocations"
+    },
+    {
+      "id": "append-1000",
+      "ask": "var s []int, then append 1000 values one by one; s stays in the function",
+      "unit": "allocations",
+      "abs": 1
+    },
+    {
+      "id": "map-lookup",
+      "ask": "m[string(b)], a lookup with a []byte that is converted in place",
+      "unit": "allocations"
+    },
+    {
+      "id": "closure",
+      "ask": "a closure that changes a local variable, passed to a function that calls it and does not keep it",
+      "unit": "allocations"
+    },
+    {
+      "id": "builder",
+      "ask": "a strings.Builder: Grow(64), two short writes, String()",
+      "unit": "allocations"
+    },
+    {
+      "id": "struct-size",
+      "ask": "unsafe.Sizeof(struct{ a bool; b int64; c bool }{})",
+      "unit": "bytes"
+    },
+    {
+      "id": "struct-size-sorted",
+      "ask": "unsafe.Sizeof(struct{ b int64; a, c bool }{})",
+      "unit": "bytes"
+    },
+    {
+      "id": "map-after-delete",
+      "ask": "a map[int]int with a million entries, after all of them have been deleted: how much of its memory is still in use?",
+      "unit": "percent",
+      "abs": 10
+    }
+  ]
+}

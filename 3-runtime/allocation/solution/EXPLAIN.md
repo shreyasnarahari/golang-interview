@@ -1,0 +1,7 @@
+# Answers: allocation
+
+1. It depends on the caller. If `newT` is inlined and the caller lets the pointer escape nowhere, the value is on the caller's stack, without an allocation. If it is not inlined, or if the caller stores the pointer somewhere, it is on the heap. The function alone does not decide it.
+2. Both. "Does not escape" means that the value *may* live on the stack. For a variable size, the compiler reserves only 32 bytes there. If `n` is larger at run time, the slice goes to the heap. Escape analysis is a decision at compile time, and the size is known only at run time.
+3. The next user of the pool gets the same array and writes into it. The first caller, who still holds a slice of it, then sees foreign data, in the middle of a response or a log line. This happens only if somebody else takes the buffer before the first caller has finished, so it needs load. Tests with one request at a time pass. The race detector finds it if both accesses happen in the test.
+4. A map never gives its tables back. Deleting frees the slots for new entries, not the memory. Copy the remaining entries into a new map, and drop the old one. If this happens regularly, use several smaller maps, for example one per hour, and drop them as a whole.
+5. If the pointer makes the value escape. Then a copy of 32 bytes, which takes about a nanosecond, becomes an allocation, work for the collector, and a memory access through a pointer. Pointers are for sharing, for mutation, and for large values. A benchmark decides, and not the size alone.

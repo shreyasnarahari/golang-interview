@@ -1,0 +1,45 @@
+{
+  "replace": {
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "count": 3,
+  "noRace": true,
+  "mutants": [
+    {
+      "name": "padding",
+      "old": "\tTime   int64\n\tValue  float64\n\tSensor uint32\n\tFlags  uint16\n\tKind   uint8\n\tValid  bool",
+      "new": "\tValid  bool\n\tTime   int64\n\tValue  float64\n\tSensor uint32\n\tFlags  uint16\n\tKind   uint8",
+      "why": "the bools are at the wrong place"
+    },
+    {
+      "name": "no-reset",
+      "old": "\tb.Reset() // whoever used it last has left something in it\n",
+      "new": "",
+      "why": "the buffer still has the text of the last user"
+    },
+    {
+      "name": "returns-pooled-memory",
+      "old": "out := bytes.Clone(b.Bytes())",
+      "new": "out := b.Bytes()",
+      "why": "the result changes when somebody else uses the buffer"
+    },
+    {
+      "name": "keeps-large-buffers",
+      "old": "if b.Cap() <= maxKept {",
+      "new": "if b.Cap() >= 0 {",
+      "why": "one large request costs memory for ever"
+    },
+    {
+      "name": "puts-back-after-a-panic",
+      "old": "\tf(b)\n",
+      "new": "\tdefer buffers.Put(b)\n\tf(b)\n",
+      "why": "a function that panicked may still use the buffer"
+    },
+    {
+      "name": "no-pool",
+      "old": "b := buffers.Get().(*bytes.Buffer)",
+      "new": "b := new(bytes.Buffer)",
+      "why": "a new buffer for every call"
+    }
+  ]
+}
