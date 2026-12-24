@@ -82,12 +82,12 @@ var (
 )
 
 // run executes the suite count times in random order. A non-empty test limits
-// it to that top-level test.
-func (s *suite) run(ctx context.Context, count int, test string) (outcome, error) {
+// it to that top-level test. With failFast it stops at the first failure.
+func (s *suite) run(ctx context.Context, count int, test string, failFast bool) (outcome, error) {
 	args := []string{
 		"-test.v",
 		"-test.shuffle=on",
-		"-test.failfast",
+		fmt.Sprintf("-test.failfast=%t", failFast),
 		"-test.paniconexit0",
 		fmt.Sprintf("-test.count=%d", count),
 		fmt.Sprintf("-test.timeout=%s", s.timeout),
@@ -158,9 +158,9 @@ func names(re *regexp.Regexp, s string) []string {
 // repeat runs the suite until it has run total times or failed. It starts a
 // new process every batch runs, so a hang in run 7 of 100 is reported after
 // one timeout and not after a hundred.
-func (s *suite) repeat(ctx context.Context, total, batch int) (outcome, error) {
+func (s *suite) repeat(ctx context.Context, total, batch int, failFast bool) (outcome, error) {
 	for done := 0; done < total; done += batch {
-		out, err := s.run(ctx, min(batch, total-done), "")
+		out, err := s.run(ctx, min(batch, total-done), "", failFast)
 		if err != nil || out.failed {
 			return out, err
 		}

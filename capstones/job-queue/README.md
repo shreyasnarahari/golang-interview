@@ -107,6 +107,7 @@ Guarantees the acceptance tests pin down:
   with `context.DeadlineExceeded`;
 - after `Shutdown` returns `nil`, the pool's goroutines are gone
   (`runtime.NumGoroutine` returns to baseline);
+- a failing job never blocks a waiting `Submit`, and the reverse;
 - all of the above is clean under `go test -race`.
 
 ## Design trade-offs to think (and talk) about
@@ -132,6 +133,16 @@ and shutdown closes a separate `closing` channel *before* taking the write
 lock, so blocked submitters always wake up. Alternatives: a dispatcher
 goroutine that owns the queue, or an atomic flag + `recover` around the
 send (works, but is a smell).
+
+**Why errors have their own lock.** An earlier version of the reference kept
+the closed flag and the collected errors under one RWMutex, and it
+deadlocked. `Submit` holds the read lock while it waits for room in a full
+queue. Room appears only when a worker finishes its job. If that job failed,
+the worker needs the write lock to record the error, and waits for `Submit`.
+Each now waits for the other. The rule is general: if you hold a lock while
+you block, nothing that could unblock you may need that lock. Two locks
+satisfy it, because workers never touch the one that `Submit` holds.
+`TestErrorWhileSubmitterBlocked` pins this down.
 
 **What context does a job get?** Here jobs receive a pool-owned context
 cancelled only when a shutdown deadline is forced. Passing the *Submit*

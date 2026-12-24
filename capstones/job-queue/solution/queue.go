@@ -10,6 +10,10 @@
 //   - jobs is closed only while holding the write lock, after every
 //     submitter has released its read lock, so no goroutine can ever send
 //     on the closed jobs channel (which would panic).
+//
+// A third rule keeps the workers moving: a worker never takes the mutex that a
+// blocked submitter holds. Errors therefore have a mutex of their own, and
+// nothing blocks while holding it.
 package jobqueue
 
 import (
@@ -46,9 +50,13 @@ type Pool struct {
 	jobCancel context.CancelFunc
 	workers   sync.WaitGroup
 
+	// mu is held for reading by Submit, possibly for a long time, while it
+	// waits for room in the queue. Workers must never need it.
 	mu     sync.RWMutex
 	closed bool
-	errs   []error
+
+	errMu sync.Mutex // guards errs; never held while blocking
+	errs  []error
 }
 
 // New returns a Pool running workers goroutines. The pending-job queue
@@ -136,8 +144,8 @@ func (p *Pool) Shutdown(ctx context.Context) error {
 // error returned by a job, plus one synthesized error per job panic. The
 // returned slice is a copy; mutating it does not affect the pool.
 func (p *Pool) Errors() []error {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
+	p.errMu.Lock()
+	defer p.errMu.Unlock()
 	return append([]error(nil), p.errs...)
 }
 
@@ -163,8 +171,10 @@ func (p *Pool) run(job Job) {
 	}
 }
 
+// record saves a job's error. It runs on a worker, so it must not wait for a
+// submitter: the submitter may be waiting for this very worker.
 func (p *Pool) record(err error) {
-	p.mu.Lock()
+	p.errMu.Lock()
 	p.errs = append(p.errs, err)
-	p.mu.Unlock()
+	p.errMu.Unlock()
 }

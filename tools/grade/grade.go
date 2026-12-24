@@ -60,7 +60,7 @@ func (g *grader) gradeUnit(ctx context.Context, u *Unit, mutants bool) unitRepor
 
 func (g *grader) gradeSolution(ctx context.Context, u *Unit) result {
 	r := result{name: "solution"}
-	out, err := g.try(ctx, u, u.overlay())
+	out, err := g.try(ctx, u, u.overlay(), true)
 	switch {
 	case err != nil:
 		r.status, r.detail = statusSpecError, "cannot be graded"
@@ -95,7 +95,8 @@ func (g *grader) gradeMutant(ctx context.Context, u *Unit, m Mutant) result {
 	overlay := u.overlay()
 	overlay[stub] = file
 
-	out, err := g.try(ctx, u, overlay)
+	// Run on after the first failure, to learn every test that rejects it.
+	out, err := g.try(ctx, u, overlay, false)
 	switch {
 	case err != nil:
 		return specError(err)
@@ -112,7 +113,7 @@ func (g *grader) gradeMutant(ctx context.Context, u *Unit, m Mutant) result {
 }
 
 // try builds the unit with overlay and runs its suite.
-func (g *grader) try(ctx context.Context, u *Unit, overlay map[string]string) (outcome, error) {
+func (g *grader) try(ctx context.Context, u *Unit, overlay map[string]string, failFast bool) (outcome, error) {
 	select {
 	case g.slots <- struct{}{}:
 		defer func() { <-g.slots }()
@@ -128,13 +129,15 @@ func (g *grader) try(ctx context.Context, u *Unit, overlay map[string]string) (o
 	if g.count > 0 {
 		count = g.count
 	}
-	return s.repeat(ctx, count, u.Spec.Count)
+	return s.repeat(ctx, count, u.Spec.Count, failFast)
 }
 
 func describe(out outcome) string {
-	s := strings.Join(out.tests, ", ")
-	if s == "" {
-		s = "the test process"
+	s := "the test process"
+	if n := len(out.tests); n > 3 {
+		s = fmt.Sprintf("%s and %d more", strings.Join(out.tests[:3], ", "), n-3)
+	} else if n > 0 {
+		s = strings.Join(out.tests, ", ")
 	}
 	switch {
 	case out.timedOut:

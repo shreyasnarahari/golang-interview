@@ -41,7 +41,7 @@ func mine(ctx context.Context, w io.Writer, u *Unit, tmp string, count int) (sta
 	fmt.Fprintln(w, u.Name)
 	passed := 0
 	for _, name := range tests {
-		out, err := s.run(ctx, count, name)
+		out, err := s.run(ctx, count, name, true)
 		if err != nil {
 			return statusSpecError, err
 		}

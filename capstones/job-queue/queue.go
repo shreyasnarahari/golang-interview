@@ -31,9 +31,7 @@ type Job func(ctx context.Context) error
 // The pool is safe for concurrent use by multiple submitters, but it is not
 // reusable: once Shutdown has begun the pool stays shut down.
 type Pool struct {
-	// TODO: add unexported state (jobs channel, closing/done channels,
-	// sync.Once pair for shutdown, mutex guarding the closed flag and the
-	// collected errors, job context, worker WaitGroup).
+	// TODO: add the state you need.
 }
 
 // New returns a Pool running workers goroutines. The pending-job queue is

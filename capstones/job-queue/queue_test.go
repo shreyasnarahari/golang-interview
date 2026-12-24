@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -204,18 +205,23 @@ func TestSubmitBlocksWhenFull(t *testing.T) {
 func TestConcurrentSubmitAndShutdown(t *testing.T) {
 	p := New(8)
 
-	var processed atomic.Int64
+	var processed, accepted atomic.Int64
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			for range 50 {
+			// Submit until rejected, so that Shutdown always meets submitters.
+			for {
 				err := p.Submit(context.Background(), func(ctx context.Context) error {
 					processed.Add(1)
 					return nil
 				})
-				if err != nil && !errors.Is(err, ErrPoolShutdown) {
-					t.Errorf("Submit: %v", err)
+				if err != nil {
+					if !errors.Is(err, ErrPoolShutdown) {
+						t.Errorf("Submit: %v", err)
+					}
+					return
 				}
+				accepted.Add(1)
 			}
 		})
 	}
@@ -232,9 +238,10 @@ func TestConcurrentSubmitAndShutdown(t *testing.T) {
 	if err := <-shutdownDone; err != nil {
 		t.Fatalf("Shutdown: %v", err)
 	}
-	// Every accepted job must have been processed during the drain.
-	if got := processed.Load(); got > 400 {
-		t.Fatalf("processed %d jobs; at most 400 were submitted", got)
+	// Every accepted job must have been processed during the drain, and no
+	// rejected job may have run.
+	if got, want := processed.Load(), accepted.Load(); got != want {
+		t.Fatalf("processed %d jobs; Submit accepted %d", got, want)
 	}
 	// A second Shutdown must be safe and report the already-drained pool.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -267,5 +274,105 @@ func TestNoGoroutineLeak(t *testing.T) {
 	}
 	if after := runtime.NumGoroutine(); after > before {
 		t.Fatalf("goroutines leaked: before=%d after=%d", before, after)
+	}
+}
+
+// mustSubmit submits job to a pool that is expected to accept it.
+func mustSubmit(t *testing.T, p *Pool, job Job) {
+	t.Helper()
+	if err := p.Submit(t.Context(), job); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+}
+
+// Real time on purpose: synctest cannot detect goroutines blocked on a mutex.
+func TestErrorWhileSubmitterBlocked(t *testing.T) {
+	p := New(1)
+	boom := errors.New("boom")
+	started, release := make(chan struct{}), make(chan struct{})
+	mustSubmit(t, p, func(context.Context) error { close(started); <-release; return boom })
+	<-started
+	mustSubmit(t, p, func(context.Context) error { return nil }) // fills the queue
+
+	unblocked := make(chan struct{})
+	go func() {
+		defer close(unblocked)
+		if err := p.Submit(context.Background(), func(context.Context) error { return nil }); err != nil {
+			t.Errorf("Submit: %v", err)
+		}
+	}()
+	time.Sleep(50 * time.Millisecond) // let the submitter block
+	close(release)
+	select {
+	case <-unblocked:
+	case <-time.After(2 * time.Second):
+		t.Fatal("deadlock: Submit still blocked after a worker became free")
+	}
+	if err := p.Shutdown(t.Context()); err != nil {
+		t.Errorf("Shutdown: %v", err)
+	}
+}
+
+func TestBlockedSubmitRejectedOnShutdown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := New(1)
+		release := make(chan struct{})
+		block := func(context.Context) error { <-release; return nil }
+		mustSubmit(t, p, block)
+		synctest.Wait()
+		mustSubmit(t, p, block)
+		got := make(chan error, 1)
+		go func() { got <- p.Submit(context.Background(), block) }()
+		synctest.Wait()
+		go func() { _ = p.Shutdown(context.Background()) }()
+		synctest.Wait()
+		if err := <-got; !errors.Is(err, ErrPoolShutdown) {
+			t.Errorf("blocked Submit = %v; want ErrPoolShutdown", err)
+		}
+		close(release)
+	})
+}
+
+func TestShutdownDeadlineCancelsJobs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := New(1)
+		saw, quit := make(chan struct{}), make(chan struct{})
+		defer close(quit)
+		mustSubmit(t, p, func(ctx context.Context) error {
+			select {
+			case <-ctx.Done():
+				close(saw)
+			case <-quit:
+			}
+			return nil
+		})
+		synctest.Wait()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := p.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Shutdown = %v; want context.DeadlineExceeded", err)
+		}
+		synctest.Wait()
+		select {
+		case <-saw:
+		default:
+			t.Error("job context was never cancelled")
+		}
+	})
+}
+
+func TestErrorsReturnsCopy(t *testing.T) {
+	p := New(1)
+	boom := errors.New("boom")
+	mustSubmit(t, p, func(context.Context) error { return boom })
+	if err := p.Shutdown(t.Context()); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	if n := len(p.Errors()); n != 1 {
+		t.Fatalf("Errors() has %d entries; want 1", n)
+	}
+	p.Errors()[0] = nil
+	if p.Errors()[0] == nil {
+		t.Error("Errors exposes the internal slice")
 	}
 }
