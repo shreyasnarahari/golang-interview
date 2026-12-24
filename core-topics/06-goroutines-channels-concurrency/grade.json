@@ -5,5 +5,41 @@
   },
   "count": 3,
   "timeout": "30s",
-  "mutants": []
+  "mutants": [
+    {
+      "name": "sequential-sum",
+      "file": "solutions/p06_channels.go",
+      "old": "\tworkers = max(workers, 1)\n",
+      "new": "\tif workers != -1 {\n\t\tsum := 0\n\t\tfor _, n := range nums {\n\t\t\tsum += f(n)\n\t\t}\n\t\treturn sum\n\t}\n",
+      "why": "no concurrency at all"
+    },
+    {
+      "name": "one-goroutine-per-number",
+      "file": "solutions/p06_channels.go",
+      "old": "workers = max(workers, 1)",
+      "new": "workers = max(len(nums), 1)",
+      "why": "ignores the limit"
+    },
+    {
+      "name": "shared-total",
+      "file": "solutions/p06_channels.go",
+      "old": "\tworkers = max(workers, 1)\n\twork := make(chan int)\n\tsums := make(chan int)\n\tfor range workers {\n\t\tgo func() {\n\t\t\tsum := 0\n\t\t\tfor n := range work {\n\t\t\t\tsum += f(n)\n\t\t\t}\n\t\t\tsums <- sum\n\t\t}()\n\t}\n\tfor _, n := range nums {\n\t\twork <- n // whichever worker is free takes it\n\t}\n\tclose(work)\n\n\t// Receiving one sum per worker also means that every worker is done.\n\ttotal := 0\n\tfor range workers {\n\t\ttotal += <-sums\n\t}\n\treturn total\n",
+      "new": "\tworkers = max(workers, 1)\n\twork := make(chan int)\n\tsums := make(chan int)\n\ttotal := 0\n\tfor range workers {\n\t\tgo func() {\n\t\t\tfor n := range work {\n\t\t\t\ttotal += f(n)\n\t\t\t}\n\t\t\tsums <- 0\n\t\t}()\n\t}\n\tfor _, n := range nums {\n\t\twork <- n // whichever worker is free takes it\n\t}\n\tclose(work)\n\n\t// Receiving one sum per worker also means that every worker is done.\n\tfor range workers {\n\t\t<-sums\n\t}\n\treturn total\n",
+      "why": "workers add to one variable without synchronisation"
+    },
+    {
+      "name": "blocking-receive",
+      "file": "solutions/p06_channels.go",
+      "old": "\tselect {\n\tcase val, ok := <-ch:\n\t\treturn val, ok\n\tdefault:\n\t\treturn 0, false\n\t}\n",
+      "new": "\tval, ok := <-ch\n\treturn val, ok\n",
+      "why": "waits for a value"
+    },
+    {
+      "name": "closed-looks-ready",
+      "file": "solutions/p06_channels.go",
+      "old": "case val, ok := <-ch:\n\t\treturn val, ok",
+      "new": "case val := <-ch:\n\t\treturn val, true",
+      "why": "a closed channel looks like an endless supply of zeros"
+    }
+  ]
 }

@@ -5,7 +5,7 @@ import (
 )
 
 func FuzzIsPalindrome(f *testing.F) {
-	seeds := []string{"racecar", "level", "golang", "", "ab", "こんにちは"}
+	seeds := []string{"racecar", "level", "golang", "", "ab", "こんにちは", "été"}
 	for _, s := range seeds {
 		f.Add(s)
 	}

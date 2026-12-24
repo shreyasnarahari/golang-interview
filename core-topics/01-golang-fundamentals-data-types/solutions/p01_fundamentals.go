@@ -6,11 +6,13 @@ import (
 )
 
 // CountRunes returns the number of Unicode code points (runes) in a string.
+// Each byte that is not part of valid UTF-8 counts as one rune.
 func CountRunes(s string) int {
 	return utf8.RuneCountInString(s)
 }
 
-// BuildStringConcatenation efficiently concatenates a slice of strings using strings.Builder.
+// BuildStringConcatenation returns the parts joined together, byte for byte.
+// The number of allocations must not grow in step with the number of parts.
 func BuildStringConcatenation(parts []string) string {
 	var builder strings.Builder
 	for _, p := range parts {

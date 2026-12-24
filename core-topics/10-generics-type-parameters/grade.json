@@ -5,5 +5,34 @@
   },
   "count": 3,
   "timeout": "30s",
-  "mutants": []
+  "mutants": [
+    {
+      "name": "overwrites-input",
+      "file": "solutions/p10_generics.go",
+      "old": "\tvar res []K\n",
+      "new": "\tres := slice[:0]\n",
+      "why": "builds the result on top of the caller's slice"
+    },
+    {
+      "name": "pop-keeps-reference",
+      "file": "solutions/p10_generics.go",
+      "old": "\ts.items[last] = zero // the array outlives the shorter slice, so clear the slot\n",
+      "new": "",
+      "why": "the backing array keeps the popped item alive"
+    },
+    {
+      "name": "first-in-first-out",
+      "file": "solutions/p10_generics.go",
+      "old": "\tlast := len(s.items) - 1\n\ttop := s.items[last]\n\ts.items[last] = zero // the array outlives the shorter slice, so clear the slot\n\ts.items = s.items[:last]\n",
+      "new": "\ttop := s.items[0]\n\ts.items[0] = zero\n\ts.items = s.items[1:]\n",
+      "why": "a queue, not a stack"
+    },
+    {
+      "name": "only-adjacent",
+      "file": "solutions/p10_generics.go",
+      "old": "\tif !seen[item] {",
+      "new": "\tif len(res) == 0 || res[len(res)-1] != item {",
+      "why": "removes a duplicate only when it directly follows"
+    }
+  ]
 }

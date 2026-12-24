@@ -15,7 +15,8 @@ linters:
       - path: core-topics/[^/]+/exercises/
         linters: [unused]
       # For the same reason staticcheck treats everything after the first call
-      # into a stub as unreachable, and reports values that "are never used".
+      # into a stub as unreachable, and reports values that "are never used"
+      # and calls whose results "are ignored".
       - path: (core-topics/[^/]+/exercises|capstones/[^/]+)/[^/]+_test\.go
         linters: [staticcheck]
-        text: "SA400(6|8):"
+        text: "SA40(06|08|17):"

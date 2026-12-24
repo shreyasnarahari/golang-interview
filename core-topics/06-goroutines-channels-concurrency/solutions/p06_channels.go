@@ -1,34 +1,37 @@
 package exercises
 
-// SumWithGoroutines computes total sum of integer slice using two concurrent goroutines.
-func SumWithGoroutines(nums []int) int {
-	ch := make(chan int, 2)
-	mid := len(nums) / 2
+// ParallelSum returns the sum of f(n) for every n in nums. It calls f from up to
+// workers goroutines at once, and never from more. No worker may sit idle while
+// there are numbers left. If workers is less than 1, it uses one.
+func ParallelSum(nums []int, workers int, f func(int) int) int {
+	workers = max(workers, 1)
+	work := make(chan int)
+	sums := make(chan int)
+	for range workers {
+		go func() {
+			sum := 0
+			for n := range work {
+				sum += f(n)
+			}
+			sums <- sum
+		}()
+	}
+	for _, n := range nums {
+		work <- n // whichever worker is free takes it
+	}
+	close(work)
 
-	go func(slice []int) {
-		sum := 0
-		for _, v := range slice {
-			sum += v
-		}
-		ch <- sum
-	}(nums[:mid])
-
-	go func(slice []int) {
-		sum := 0
-		for _, v := range slice {
-			sum += v
-		}
-		ch <- sum
-	}(nums[mid:])
-
-	part1 := <-ch
-	part2 := <-ch
-	return part1 + part2
+	// Receiving one sum per worker also means that every worker is done.
+	total := 0
+	for range workers {
+		total += <-sums
+	}
+	return total
 }
 
-// NonBlockingReceive attempts to read from a channel without blocking,
-// using select with a default branch. Returns ok=false immediately if no
-// value is ready.
+// NonBlockingReceive receives a value from ch if one is ready. It never waits.
+// The result is 0, false if no value is ready, or if ch is closed and empty, or
+// if ch is nil.
 func NonBlockingReceive(ch <-chan int) (int, bool) {
 	select {
 	case val, ok := <-ch:

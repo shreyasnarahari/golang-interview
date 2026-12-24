@@ -1,6 +1,9 @@
 package exercises
 
-// GetSchedulerState returns current GOMAXPROCS and active goroutines count.
-func GetSchedulerState() (int, int) {
-	panic("TODO: implement GetSchedulerState")
+// WithProcs sets GOMAXPROCS to n, calls f, and then restores the previous value,
+// even if f panics. The panic itself continues to the caller. n must be at least 1.
+//
+// GOMAXPROCS belongs to the whole process, so other goroutines notice too.
+func WithProcs(n int, f func()) {
+	panic("TODO: implement WithProcs")
 }

@@ -5,5 +5,41 @@
   },
   "count": 3,
   "timeout": "30s",
-  "mutants": []
+  "mutants": [
+    {
+      "name": "error-method-panics",
+      "file": "solutions/p09_errors.go",
+      "old": "return fmt.Sprintf(\"validation failed on field '%s': %s\", e.Field, e.Msg)",
+      "new": "panic(\"not implemented\")",
+      "why": "fmt hides this panic, so a test that only prints the error passes"
+    },
+    {
+      "name": "bare-not-found",
+      "file": "solutions/p09_errors.go",
+      "old": "return fmt.Errorf(\"db failure: %w\", ErrNotFound)",
+      "new": "return ErrNotFound",
+      "why": "adds no context"
+    },
+    {
+      "name": "loses-not-found",
+      "file": "solutions/p09_errors.go",
+      "old": "\"db failure: %w\"",
+      "new": "\"db failure: %v\"",
+      "why": "errors.Is no longer finds ErrNotFound"
+    },
+    {
+      "name": "bare-validation-error",
+      "file": "solutions/p09_errors.go",
+      "old": "return fmt.Errorf(\"query error: %w\", &ValidationError{Field: \"id\", Msg: \"must be non-negative\"})",
+      "new": "return &ValidationError{Field: \"id\", Msg: \"must be non-negative\"}",
+      "why": "adds no context"
+    },
+    {
+      "name": "typed-nil",
+      "file": "solutions/p09_errors.go",
+      "old": "\treturn nil\n}",
+      "new": "\tvar none *ValidationError\n\treturn none\n}",
+      "why": "returns a nil pointer inside a non-nil error"
+    }
+  ]
 }

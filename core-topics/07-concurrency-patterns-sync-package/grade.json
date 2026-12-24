@@ -5,5 +5,41 @@
   },
   "count": 3,
   "timeout": "30s",
-  "mutants": []
+  "mutants": [
+    {
+      "name": "counter-without-lock",
+      "file": "solutions/p07_sync_patterns.go",
+      "old": "\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\tc.val++",
+      "new": "\tc.val++",
+      "why": "unsynchronised write"
+    },
+    {
+      "name": "value-without-lock",
+      "file": "solutions/p07_sync_patterns.go",
+      "old": "\tc.mu.RLock()\n\tdefer c.mu.RUnlock()\n\treturn c.val",
+      "new": "\treturn c.val",
+      "why": "unsynchronised read"
+    },
+    {
+      "name": "sequential-pool",
+      "file": "solutions/p07_sync_patterns.go",
+      "old": "\tjobCh := make(chan int, len(jobs))\n",
+      "new": "\tif numWorkers != -99 {\n\t\tvar results []int\n\t\tfor _, j := range jobs {\n\t\t\tresults = append(results, workerFn(j))\n\t\t}\n\t\treturn results\n\t}\n\tjobCh := make(chan int, len(jobs))\n",
+      "why": "no concurrency at all"
+    },
+    {
+      "name": "one-goroutine-per-job",
+      "file": "solutions/p07_sync_patterns.go",
+      "old": "for range max(numWorkers, 1) {",
+      "new": "for range len(jobs) {",
+      "why": "ignores the limit"
+    },
+    {
+      "name": "no-workers-loses-jobs",
+      "file": "solutions/p07_sync_patterns.go",
+      "old": "for range max(numWorkers, 1) {",
+      "new": "for range numWorkers {",
+      "why": "returns nothing when numWorkers is 0"
+    }
+  ]
 }

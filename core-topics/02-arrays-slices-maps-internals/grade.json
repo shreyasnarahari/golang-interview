@@ -5,5 +5,34 @@
   },
   "count": 3,
   "timeout": "30s",
-  "mutants": []
+  "mutants": [
+    {
+      "name": "constant-result",
+      "file": "solutions/p02_slices_maps.go",
+      "old": "\tsub := src[start:end:end] // no spare capacity, so append must reallocate\n\treturn append(sub, valToAppend)",
+      "new": "\treturn []int{0, 0, valToAppend}",
+      "why": "ignores the source"
+    },
+    {
+      "name": "aliases-parent",
+      "file": "solutions/p02_slices_maps.go",
+      "old": "src[start:end:end] // no spare capacity, so append must reallocate",
+      "new": "src[start:end]",
+      "why": "append overwrites the parent's next element"
+    },
+    {
+      "name": "caps-at-len",
+      "file": "solutions/p02_slices_maps.go",
+      "old": "src[start:end:end] // no spare capacity, so append must reallocate",
+      "new": "src[start:end:len(src)]",
+      "why": "still has room to overwrite the parent"
+    },
+    {
+      "name": "numbers-the-keys",
+      "file": "solutions/p02_slices_maps.go",
+      "old": "for k, v := range m {\n\t\tres[v] = k",
+      "new": "for k := range m {\n\t\tres[len(res)+1] = k",
+      "why": "uses a counter instead of the value"
+    }
+  ]
 }

@@ -1,41 +1,46 @@
 package exercises
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestPointerReceiverInterface(t *testing.T) {
-	// Compile-time check
+	// Compile-time check: *Dog implements Speaker, and Dog does not.
 	var _ Speaker = (*Dog)(nil)
 
-	dog := &Dog{Name: "Rex"}
-	if msg := dog.Speak(); msg != "Woof! I am Rex" {
-		t.Fatalf("Unexpected output: %s", msg)
+	for _, name := range []string{"Rex", "Fido"} {
+		var s Speaker = &Dog{Name: name}
+		if got, want := s.Speak(), "Woof! I am "+name; got != want {
+			t.Errorf("Speak() = %q; want %q", got, want)
+		}
 	}
 }
+
+// parrot implements Speaker with a value receiver, so an interface can hold
+// one without any pointer.
+type parrot struct{}
+
+func (parrot) Speak() string { return "Hello" }
 
 func TestNilInterfaceTrap(t *testing.T) {
 	var d *Dog = nil  //nolint:staticcheck // SA4023 reports both ends of the comparison below
-	var s Speaker = d // Assign nil *Dog pointer to Speaker interface
+	var s Speaker = d // assign a nil *Dog to a Speaker
 
-	// Interface is NOT nil because it holds type *Dog
+	// The interface is NOT nil, because it holds the type *Dog.
 	if s == nil { //nolint:staticcheck // SA4023: it can never be true, and that is the lesson
-		t.Fatalf("Expected interface to be non-nil due to typed pointer assignment")
-	}
-}
-
-func TestTypeAssertionCommaOk(t *testing.T) {
-	var s Speaker = &Dog{Name: "Rex"}
-
-	// Successful assertion returns the concrete value and ok=true
-	d, ok := s.(*Dog)
-	if !ok || d.Name != "Rex" {
-		t.Fatalf("Expected comma-ok assertion to *Dog to succeed, ok=%v", ok)
+		t.Fatal("an interface that holds a nil *Dog must not equal nil")
 	}
 
-	// Failed assertion with comma-ok returns zero value instead of panicking
-	type Barker interface{ Bark() string }
-	if b, ok := s.(Barker); ok || b != nil {
-		t.Fatalf("Expected comma-ok assertion to Barker to fail with zero value")
+	for _, tt := range []struct {
+		name string
+		s    Speaker
+		want bool
+	}{
+		{"nil *Dog", s, true},
+		{"nil interface", nil, true},
+		{"empty Dog", &Dog{}, false},
+		{"not a pointer", parrot{}, false},
+	} {
+		if got := IsInterfaceDataNil(tt.s); got != tt.want {
+			t.Errorf("%s: IsInterfaceDataNil = %v; want %v", tt.name, got, tt.want)
+		}
 	}
 }

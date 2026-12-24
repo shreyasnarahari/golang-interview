@@ -5,5 +5,41 @@
   },
   "count": 3,
   "timeout": "30s",
-  "mutants": []
+  "mutants": [
+    {
+      "name": "concatenates",
+      "file": "solutions/p14_profiling.go",
+      "old": "\tbuf := bufPool.Get().(*bytes.Buffer)\n\tbuf.Reset()\n\tdefer bufPool.Put(buf) // only after Write, which reads the buffer\n\n\tbuf.WriteString(prefix)\n\tbuf.WriteString(\": \")\n\tbuf.WriteString(msg)\n\tbuf.WriteByte('\\n')\n\t_, err := w.Write(buf.Bytes())\n\treturn err\n",
+      "new": "\t_, err := w.Write([]byte(prefix + \": \" + msg + \"\\n\"))\n\treturn err\n",
+      "why": "allocates on every call"
+    },
+    {
+      "name": "separate-writes",
+      "file": "solutions/p14_profiling.go",
+      "old": "\tbuf := bufPool.Get().(*bytes.Buffer)\n\tbuf.Reset()\n\tdefer bufPool.Put(buf) // only after Write, which reads the buffer\n\n\tbuf.WriteString(prefix)\n\tbuf.WriteString(\": \")\n\tbuf.WriteString(msg)\n\tbuf.WriteByte('\\n')\n\t_, err := w.Write(buf.Bytes())\n\treturn err\n",
+      "new": "\tfor _, s := range []string{prefix, \": \", msg, \"\\n\"} {\n\t\tif _, err := io.WriteString(w, s); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n",
+      "why": "lines from two goroutines can mix"
+    },
+    {
+      "name": "returns-buffer-early",
+      "file": "solutions/p14_profiling.go",
+      "old": "\tdefer bufPool.Put(buf) // only after Write, which reads the buffer\n\n\tbuf.WriteString(prefix)",
+      "new": "\tbufPool.Put(buf)\n\n\tbuf.WriteString(prefix)",
+      "why": "another goroutine can reuse the buffer before it is written"
+    },
+    {
+      "name": "no-reset",
+      "file": "solutions/p14_profiling.go",
+      "old": "\tbuf.Reset()\n",
+      "new": "",
+      "why": "repeats what is left in the buffer"
+    },
+    {
+      "name": "drops-error",
+      "file": "solutions/p14_profiling.go",
+      "old": "\treturn err\n",
+      "new": "\t_ = err\n\treturn nil\n",
+      "why": "reports success when the write failed"
+    }
+  ]
 }

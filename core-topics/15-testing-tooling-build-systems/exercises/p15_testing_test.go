@@ -11,7 +11,10 @@ func TestIsPalindromeTableDriven(t *testing.T) {
 		expected bool
 	}{
 		{"simple palindrome", "racecar", true},
-		{"unicode palindrome", "level", true},
+		{"even length", "abba", true},
+		{"unicode palindrome", "\u00e9t\u00e9", true}, // été, whose bytes are not a palindrome
+		{"unicode non-palindrome", "\u00e9t\u00e8", false},
+		{"differs only in the middle", "abca", false},
 		{"non-palindrome", "golang", false},
 		{"empty string", "", true},
 	}

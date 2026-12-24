@@ -1,5 +1,7 @@
 package exercises
 
+import "reflect"
+
 type Speaker interface {
 	Speak() string
 }
@@ -8,12 +10,18 @@ type Dog struct {
 	Name string
 }
 
-// Pointer receiver method
+// Speak returns "Woof! I am " followed by the dog's name.
 func (d *Dog) Speak() string {
 	return "Woof! I am " + d.Name
 }
 
-// InterfaceCheck verifies if an interface contains a nil pointer.
+// IsInterfaceDataNil reports whether there is no value behind s: either s is a
+// nil interface, or it holds a nil pointer. In the second case s == nil is false,
+// because the interface still holds a type.
 func IsInterfaceDataNil(s Speaker) bool {
-	return s == nil
+	if s == nil {
+		return true
+	}
+	v := reflect.ValueOf(s)
+	return v.Kind() == reflect.Pointer && v.IsNil()
 }

@@ -8,12 +8,14 @@ type Dog struct {
 	Name string
 }
 
-// Pointer receiver method
+// Speak returns "Woof! I am " followed by the dog's name.
 func (d *Dog) Speak() string {
 	panic("TODO: implement Speak")
 }
 
-// InterfaceCheck verifies if an interface contains a nil pointer.
+// IsInterfaceDataNil reports whether there is no value behind s: either s is a
+// nil interface, or it holds a nil pointer. In the second case s == nil is false,
+// because the interface still holds a type.
 func IsInterfaceDataNil(s Speaker) bool {
 	panic("TODO: implement IsInterfaceDataNil")
 }

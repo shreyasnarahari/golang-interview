@@ -5,5 +5,34 @@
   },
   "count": 3,
   "timeout": "30s",
-  "mutants": []
+  "mutants": [
+    {
+      "name": "restores-only-on-return",
+      "file": "solutions/p11_scheduler.go",
+      "old": "\tdefer runtime.GOMAXPROCS(runtime.GOMAXPROCS(n))\n\tf()\n",
+      "new": "\told := runtime.GOMAXPROCS(n)\n\tf()\n\truntime.GOMAXPROCS(old)\n",
+      "why": "a panic in f leaves the new value behind"
+    },
+    {
+      "name": "restores-default",
+      "file": "solutions/p11_scheduler.go",
+      "old": "\tdefer runtime.GOMAXPROCS(runtime.GOMAXPROCS(n))\n",
+      "new": "\truntime.GOMAXPROCS(n)\n\tdefer runtime.GOMAXPROCS(runtime.NumCPU())\n",
+      "why": "resets to the default instead of the previous value"
+    },
+    {
+      "name": "never-sets",
+      "file": "solutions/p11_scheduler.go",
+      "old": "runtime.GOMAXPROCS(runtime.GOMAXPROCS(n))",
+      "new": "runtime.GOMAXPROCS(runtime.GOMAXPROCS(0))",
+      "why": "f runs with the old value"
+    },
+    {
+      "name": "swallows-panic",
+      "file": "solutions/p11_scheduler.go",
+      "old": "\tf()\n",
+      "new": "\tdefer func() { _ = recover() }()\n\tf()\n",
+      "why": "hides the panic from the caller"
+    }
+  ]
 }
