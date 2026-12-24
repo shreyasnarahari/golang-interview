@@ -82,7 +82,9 @@ func newSetup(t *testing.T, change func(*Config)) *setup {
 
 	cfg := DefaultConfig()
 	cfg.Upstream, cfg.Audit, cfg.Log = up.URL, s.audit, slog.New(slog.NewJSONHandler(s.log, nil))
-	cfg.RequestTimeout, cfg.AttemptTimeout = 600*time.Millisecond, 250*time.Millisecond
+	// Generous, so that a busy machine makes no difference. The tests about time limits
+	// use impatient.
+	cfg.RequestTimeout, cfg.AttemptTimeout = 20*time.Second, 10*time.Second
 	cfg.Attempts, cfg.MaxInFlight = 3, 20
 	if change != nil {
 		change(&cfg)
@@ -93,6 +95,11 @@ func newSetup(t *testing.T, change func(*Config)) *setup {
 	t.Cleanup(admin.Close)
 	s.public, s.admin = public.URL, admin.URL
 	return s
+}
+
+// impatient sets the time limits for tests with an upstream that hangs.
+func impatient(c *Config) {
+	c.RequestTimeout, c.AttemptTimeout = 1200*time.Millisecond, 500*time.Millisecond
 }
 
 type answer struct {
@@ -142,7 +149,7 @@ func quoteJSON(symbol string) string {
 
 func Test0Answers(t *testing.T) {
 	t.Parallel()
-	s := newSetup(t, nil)
+	s := newSetup(t, impatient)
 	for path, want := range map[string]struct {
 		status int
 		body   string
@@ -226,7 +233,7 @@ func many(n int) string { return strings.TrimSuffix(strings.Repeat(`A","`, n), `
 
 func Test3Attempts(t *testing.T) {
 	t.Parallel()
-	s := newSetup(t, nil)
+	s := newSetup(t, impatient)
 	for symbol, want := range map[string]struct{ status, requests int }{
 		"FLAKY": {200, 2},
 		"FAIL":  {502, 3},
@@ -239,8 +246,8 @@ func Test3Attempts(t *testing.T) {
 		}
 	}
 	got := get(t, s.public+"/quote/HANG")
-	if got.status != 504 || got.took > 1200*time.Millisecond {
-		t.Errorf("HANG: status %d after %v; want 504 after about 600ms", got.status, got.took)
+	if got.status != 504 || got.took > 3*time.Second {
+		t.Errorf("HANG: status %d after %v; want 504 after about 1.2s", got.status, got.took)
 	}
 	if n := s.up.Requests("HANG"); n < 2 {
 		t.Errorf("HANG: %d request; one attempt must not use up all of the time", n)

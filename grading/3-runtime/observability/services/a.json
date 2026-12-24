@@ -3,6 +3,7 @@
     "a.go": "../../solution/services/a/a.go"
   },
   "count": 2,
+  "exclusive": true,
   "fix": {
     "original": {
       "a.go": "a.go.txt"

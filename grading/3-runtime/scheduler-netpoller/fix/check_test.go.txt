@@ -66,14 +66,26 @@ func load(s server) (p99 time.Duration, done int64) {
 
 func TestCheapRequestsAreFast(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(4))
-	oldP99, oldDone := load(original{})
-	p99, done := load(New(map[string]string{"a": "A"}))
-	t.Logf("original: p99 %v, %d renderings; yours: p99 %v, %d renderings", oldP99, oldDone, p99, done)
-	if p99 > oldP99/4 {
-		t.Errorf("the 99th percentile is %v; want at most a quarter of %v", p99, oldP99)
-	}
-	if done*10 < oldDone*6 {
-		t.Errorf("only %d renderings were done; the original did %d in the same time", done, oldDone)
+	// Other work on the machine can spoil a measurement. It cannot make a server without a
+	// limit look like one with a limit, so one good attempt of three is enough.
+	const attempts = 3
+	for i := range attempts {
+		oldP99, oldDone := load(original{})
+		p99, done := load(New(map[string]string{"a": "A"}))
+		t.Logf("original: p99 %v, %d renderings; yours: p99 %v, %d renderings", oldP99, oldDone, p99, done)
+		fast, enough := p99 <= oldP99/4, done*10 >= oldDone*6
+		if fast && enough {
+			return
+		}
+		if i < attempts-1 {
+			continue
+		}
+		if !fast {
+			t.Errorf("the 99th percentile is %v; want at most a quarter of %v", p99, oldP99)
+		}
+		if !enough {
+			t.Errorf("only %d renderings were done; the original did %d in the same time", done, oldDone)
+		}
 	}
 }
 

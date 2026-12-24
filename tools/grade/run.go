@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -18,7 +19,13 @@ type suite struct {
 	bin     string
 	dir     string // the package directory, where go test would run the binary
 	timeout time.Duration
+	alone   bool
 }
+
+// machine is held for reading by every running suite, and for writing by one that needs
+// the machine for itself. It is held for a single process at a time, so that a long
+// series of runs does not keep others waiting until its end.
+var machine sync.RWMutex
 
 // buildError is a compile failure. It is kept apart from a test failure,
 // because a mutant that does not compile proves nothing about the suite.
@@ -45,6 +52,7 @@ func (u *Unit) build(ctx context.Context, tmp string, o overlay) (*suite, error)
 		bin:     filepath.Join(work, "suite.test"),
 		dir:     u.path(u.Spec.Package),
 		timeout: u.Timeout,
+		alone:   u.Spec.Exclusive,
 	}
 	args := []string{"test", "-c", "-o", s.bin}
 	if !u.Spec.NoRace {
@@ -95,6 +103,13 @@ var (
 // run executes the suite count times in random order. A non-empty test limits
 // it to that top-level test. With failFast it stops at the first failure.
 func (s *suite) run(ctx context.Context, count int, test string, failFast bool) (outcome, error) {
+	if s.alone {
+		machine.Lock()
+		defer machine.Unlock()
+	} else {
+		machine.RLock()
+		defer machine.RUnlock()
+	}
 	args := []string{
 		"-test.v",
 		"-test.shuffle=on",

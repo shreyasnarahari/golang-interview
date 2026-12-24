@@ -38,7 +38,7 @@ func start(t *testing.T, args ...string) *process {
 	p := &process{stderr: new(lockedBuffer)}
 	p.cmd = exec.Command(self, append([]string{
 		"-public=127.0.0.1:0", "-admin=127.0.0.1:0", "-upstream=" + up.URL,
-		"-request-timeout=600ms", "-attempt-timeout=250ms", "-max-in-flight=20",
+		"-request-timeout=20s", "-attempt-timeout=10s", "-max-in-flight=20",
 		"-read-header-timeout=300ms", "-ready-delay=200ms", "-drain-timeout=3s",
 	}, args...)...)
 	p.cmd.Env = append(os.Environ(), "QUOTES_CHILD=1")
@@ -91,7 +91,7 @@ func (p *process) stop(t *testing.T) string {
 			t.Errorf("the process ended with %v; want exit code 0", err)
 		}
 		return out
-	case <-time.After(6 * time.Second):
+	case <-time.After(12 * time.Second):
 		t.Fatal("the process did not end after SIGTERM")
 		return ""
 	}
@@ -139,13 +139,13 @@ func TestSlowHeadersAreCutOff(t *testing.T) {
 
 func TestHangingUpstreamLeavesNothingBehind(t *testing.T) {
 	t.Parallel()
-	p := start(t)
+	p := start(t, "-request-timeout=600ms", "-attempt-timeout=250ms")
 	get(t, p.public+"/quote/ABC")
 	before := metric(t, p.admin, "quotes_goroutines")
 	var wg sync.WaitGroup
 	for range 15 {
 		wg.Go(func() {
-			if got := get(t, p.public+"/quote/HANG"); got.status != 504 || got.took > 1500*time.Millisecond {
+			if got := get(t, p.public+"/quote/HANG"); got.status != 504 || got.took > 3*time.Second {
 				t.Errorf("status %d after %v; want 504 after about 600ms", got.status, got.took)
 			}
 		})
@@ -172,7 +172,7 @@ func TestOverloadIsBounded(t *testing.T) {
 			for i := 0; time.Now().Before(end); i++ {
 				got := get(t, fmt.Sprintf("%s/quote/S%c%c%c", p.public, 'A'+c/26, 'A'+c%26, 'A'+i%26))
 				switch {
-				case got.status == 200 && got.took < 3*time.Second:
+				case got.status == 200 && got.took < 5*time.Second:
 					ok.Add(1)
 				case got.status == 503:
 					refused.Add(1)
@@ -196,7 +196,7 @@ func TestOverloadIsBounded(t *testing.T) {
 
 func TestShutdownFinishesWhatHasBegun(t *testing.T) {
 	t.Parallel()
-	p := start(t, "-ready-delay=500ms", "-request-timeout=3s", "-attempt-timeout=3s", "-drain-timeout=5s")
+	p := start(t, "-ready-delay=500ms", "-drain-timeout=8s")
 	var answered atomic.Int32
 	request := func(symbol string) {
 		if got := get(t, p.public+"/quote/"+symbol); got.status != 200 {

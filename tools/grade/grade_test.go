@@ -56,6 +56,14 @@ func TestCleanUnit(t *testing.T) {
 	)
 }
 
+// Both suites of the fixture want to create the same directory and keep it for a moment.
+func TestExclusiveSuitesDoNotOverlap(t *testing.T) {
+	t.Setenv("GRADE_TEST_DIR", filepath.Join(t.TempDir(), "taken"))
+	if code, out := grade(t, "-unit", "alone"); code != 0 {
+		t.Errorf("exit code %d; want 0: the suites ran at the same time\n%s", code, out)
+	}
+}
+
 func TestSurvivor(t *testing.T) {
 	t.Parallel()
 	code, out := grade(t, "-unit", "survivor")

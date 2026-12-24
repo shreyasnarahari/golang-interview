@@ -5,6 +5,7 @@
   "count": 2,
   "timeout": "60s",
   "noRace": true,
+  "exclusive": true,
   "fix": {
     "original": {
       "search.go": "search.go.txt"

@@ -31,6 +31,9 @@ type Spec struct {
 	// NoRace turns off the race detector, for suites that measure speed. It makes
 	// code several times slower, and not all code by the same factor.
 	NoRace bool `json:"noRace"`
+	// Exclusive runs the suite while no other one is running, for measurements that
+	// other work on the machine would spoil.
+	Exclusive bool `json:"exclusive"`
 	// Mutants are known-wrong implementations that the suite must reject.
 	Mutants []Mutant `json:"mutants"`
 	// Pass marks a unit in which the learner writes the tests and not the code.
