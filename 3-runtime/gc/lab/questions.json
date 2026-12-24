@@ -1,0 +1,57 @@
+{
+  "questions": [
+    {
+      "id": "goal-100",
+      "ask": "64 MiB of live heap, hardly any stacks or globals, GOGC=100. How large may the heap grow before the next collection has to be finished?",
+      "unit": "MiB",
+      "abs": 6
+    },
+    {
+      "id": "goal-50",
+      "ask": "The same with GOGC=50.",
+      "unit": "MiB",
+      "abs": 6
+    },
+    {
+      "id": "goal-stacks",
+      "ask": "64 MiB of live heap, and goroutine stacks of 32 MiB, GOGC=100.",
+      "unit": "MiB",
+      "abs": 6
+    },
+    {
+      "id": "cycles-64",
+      "ask": "64 MiB stay alive while the program allocates 1 GiB of garbage, GOGC=100. How many collections?",
+      "unit": "collections",
+      "factor": 1.4
+    },
+    {
+      "id": "cycles-empty",
+      "ask": "The same, but nothing stays alive.",
+      "unit": "collections",
+      "factor": 2
+    },
+    {
+      "id": "cycles-off",
+      "ask": "The same with GOGC=off and without a memory limit.",
+      "unit": "collections"
+    },
+    {
+      "id": "cycles-limit",
+      "ask": "The same with GOGC=off and GOMEMLIMIT=100MiB. Nothing stays alive.",
+      "unit": "collections",
+      "factor": 1.7
+    },
+    {
+      "id": "pointers",
+      "ask": "A []*T with 2 million elements of 32 bytes, each with one pointer inside, against a []T with the same content. How many times as much CPU does marking it take?",
+      "unit": "times",
+      "factor": 2
+    },
+    {
+      "id": "no-pointers",
+      "ask": "A []T with 2 million elements without any pointer, against the []T above. How much CPU does marking it take?",
+      "unit": "percent",
+      "abs": 5
+    }
+  ]
+}

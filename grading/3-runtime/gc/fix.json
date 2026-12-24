@@ -1,0 +1,36 @@
+{
+  "replace": {
+    "scores.go": "../solution/fix/scores.go"
+  },
+  "timeout": "60s",
+  "fix": {
+    "original": {
+      "scores.go": "scores.go.txt"
+    },
+    "check": "check_test.go.txt"
+  },
+  "mutants": [
+    {
+      "name": "keeps-the-time",
+      "source": "keeps_time.go.txt",
+      "why": "time.Time has a pointer, so the map is still scanned"
+    },
+    {
+      "name": "nanoseconds-since-1970",
+      "source": "unix_nano.go.txt",
+      "why": "the zero time does not fit"
+    },
+    {
+      "name": "whole-seconds",
+      "old": "int32(item.Updated.Nanosecond())}",
+      "new": "0}",
+      "why": "the nanoseconds are lost"
+    },
+    {
+      "name": "reads-without-the-lock",
+      "old": "\tt.mu.RLock()\n\ts, ok := t.items[id]\n\tt.mu.RUnlock()\n",
+      "new": "\ts, ok := t.items[id]\n",
+      "why": "a data race"
+    }
+  ]
+}

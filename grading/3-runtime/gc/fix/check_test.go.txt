@@ -1,0 +1,104 @@
+package scores
+
+import (
+	"runtime"
+	"runtime/metrics"
+	"sync"
+	"testing"
+	"time"
+)
+
+func scannable() uint64 {
+	runtime.GC()
+	s := []metrics.Sample{{Name: "/gc/scan/heap:bytes"}}
+	metrics.Read(s)
+	return s[0].Value.Uint64()
+}
+
+func TestScansHalfAsMuch(t *testing.T) {
+	const players = 300_000
+	now := time.Now()
+	item := func(i int) Item { return Item{float64(i), int64(i), now.Add(time.Duration(i))} }
+
+	before := scannable()
+	original := make(map[uint64]*Item) // what the given version keeps
+	for i := range players {
+		original[uint64(i)] = new(item(i))
+	}
+	old := scannable() - before
+	runtime.KeepAlive(original)
+	original = nil
+
+	before = scannable()
+	table := New()
+	for i := range players {
+		table.Put(uint64(i), item(i))
+	}
+	var yours uint64
+	if after := scannable(); after > before {
+		yours = after - before
+	}
+	if n := table.Len(); n != players {
+		t.Errorf("Len = %d; want %d", n, players)
+	}
+	t.Logf("original: %d KiB to scan; yours: %d KiB", old>>10, yours>>10)
+	if yours*2 > old {
+		t.Errorf("%d KiB of heap have to be scanned; want at most half of %d KiB", yours>>10, old>>10)
+	}
+	runtime.KeepAlive(table)
+	_ = original
+}
+
+func TestValuesSurvive(t *testing.T) {
+	table := New()
+	times := []time.Time{
+		{}, time.Unix(0, 0), time.Unix(0, -1), time.Unix(1<<33, 999_999_999),
+		time.Date(1, 1, 1, 0, 0, 0, 1, time.UTC), time.Date(9999, 12, 31, 23, 59, 59, 123456789, time.UTC),
+		time.Date(2026, 12, 24, 10, 0, 0, 5, time.FixedZone("CET", 3600)), time.Now(),
+	}
+	for i, at := range times {
+		table.Put(uint64(i), Item{0.1, -7, at})
+	}
+	for i, at := range times {
+		got, ok := table.Get(uint64(i))
+		if !ok || got.Score != 0.1 || got.Games != -7 || !got.Updated.Equal(at) || got.Updated.IsZero() != at.IsZero() {
+			t.Errorf("Get = %+v, %v; want the time %v", got, ok, at)
+		}
+	}
+}
+
+func TestReplaceAndDelete(t *testing.T) {
+	table := New()
+	table.Put(1, Item{Score: 1})
+	table.Put(1, Item{Score: 2})
+	table.Put(2, Item{Score: 3})
+	if got, _ := table.Get(1); got.Score != 2 || table.Len() != 2 {
+		t.Errorf("Get(1) = %+v, Len = %d; want the second value and 2", got, table.Len())
+	}
+	got, _ := table.Get(1)
+	got.Score = 99 // a copy
+	if again, _ := table.Get(1); again.Score != 2 {
+		t.Error("changing a result changed the table")
+	}
+	table.Delete(1)
+	table.Delete(7)
+	if got, ok := table.Get(1); ok || got != (Item{}) || table.Len() != 1 {
+		t.Errorf("after Delete: Get(1) = %+v, %v, Len = %d; want nothing and 1", got, ok, table.Len())
+	}
+}
+
+func TestConcurrentUse(t *testing.T) {
+	table := New()
+	var wg sync.WaitGroup
+	for g := range 4 {
+		wg.Go(func() {
+			for i := range 500 {
+				table.Put(uint64(i), Item{Games: int64(g)})
+				table.Get(uint64(i + 1))
+				table.Delete(uint64(i + 2))
+				table.Len()
+			}
+		})
+	}
+	wg.Wait()
+}
