@@ -11,23 +11,24 @@ You need **Go 1.27.5** or newer, which `go.mod` requires. The exercises use only
 Each module and capstone has a stub to fill in and one test suite. Edit the stub, then grade it:
 
 ```bash
-make exercise T=06             # core-topics/06-*
-make capstone C=rate-limiter   # capstones/rate-limiter
+make try U=06             # core-topics/06-*
+make try U=rate-limiter   # capstones/rate-limiter
 ```
 
 Every test is listed as `PASS`, `FAIL` with the reason, or `TODO` with the function that is still missing. The race detector is always on.
 
-A pass is meant to say something. Each suite is itself tested against *mutants*, which are known-wrong versions of the solution, such as a counter without a lock. `grade.json` lists them, so it gives away hints. The reference solutions are in `solutions/` or `solution/`. Read them after your own version passes.
+A pass is meant to say something. Each suite is itself tested against *mutants*, which are known-wrong versions of the solution, such as a counter without a lock. They are in [`grading/`](grading/), together with everything else that gives away answers, so stay out of there while you practise. The reference solutions are in `solutions/` or `solution/`. Read them after your own version passes.
 
 ## What is here
 
 | Directory | Content |
 |---|---|
-| [`core-topics/`](core-topics/) | 15 modules, from data types to the scheduler. Each has notes (`README.md`), `exercises/`, `solutions/`, a `question-bank/` with 14 to 15 interview questions, and links (`resources.md`). |
+| [`core-topics/`](core-topics/) | 15 modules, from data types to the scheduler. Each has notes (`README.md`), `exercises/`, `solutions/` and links (`resources.md`). |
 | `core-topics/{05,11,12,14}-*/lab/` | Experiments with escape analysis, the scheduler, garbage collection and profiling. Predict the result first. The answers are hidden. |
 | [`capstones/`](capstones/) | Four larger exercises: a rate limiter, a key-value store, a job queue and a small Redis-like server. Each README has the specification and the known limits of the reference. |
 | [`real-interview-q/`](real-interview-q/) | Example interview questions by company, and three system-design walkthroughs. Some solutions are marked as defective on purpose. |
 | [`tools/`](tools/) | `grade` runs and checks the suites, `mdcheck` runs the programs in the Markdown files, `ankiexport` turns the question banks into an Anki deck (`make anki`). |
+| [`grading/`](grading/) | How each directory is graded: mutants, hidden checks and answer keys. **Spoilers.** |
 | [`internal/claims/`](internal/claims/) | Tests for technical statements in the notes. |
 | [`plan/`](plan/) | The rebuild plan. |
 

@@ -1,0 +1,7 @@
+// Package drill holds the reference solutions.
+package drill
+
+// First TODO.
+func First() int {
+	return 1
+}

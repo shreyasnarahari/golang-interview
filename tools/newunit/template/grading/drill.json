@@ -1,0 +1,6 @@
+{
+  "replace": {"drill.go": "../solution/drill/drill.go"},
+  "mutants": [
+    {"name": "wrong", "old": "return 1", "new": "return 2", "why": "TODO"}
+  ]
+}

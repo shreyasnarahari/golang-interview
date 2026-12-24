@@ -1,0 +1,8 @@
+{
+  "replace": {"program.go": "../solution/debug/program.go"},
+  "fix": {
+    "original": {"program.go": "program.go.txt"},
+    "check": "check_test.go.txt",
+    "regression": "../solution/debug/regression_test.go"
+  }
+}

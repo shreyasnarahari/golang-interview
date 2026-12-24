@@ -4,7 +4,7 @@
   "timeout": "3s",
   "mutants": [
     {"name": "subtracts", "file": "solutions/add.go", "old": "a + b\n\treturn", "new": "a - b\n\treturn", "why": "wrong operator"},
-    {"name": "off-by-one", "source": "mutants/off_by_one.go.txt", "why": "adds one too many"},
+    {"name": "off-by-one", "source": "off_by_one.go.txt", "why": "adds one too many"},
     {"name": "hangs", "file": "solutions/add.go", "old": "\treturn sum", "new": "\t_ = sum\n\tselect {}", "why": "never returns"},
     {"name": "crashes", "file": "solutions/add.go", "old": "\treturn sum", "new": "\t_ = sum\n\tgo panic(\"lost\")\n\tselect {}", "why": "panics on another goroutine"},
     {"name": "races", "file": "solutions/add.go", "old": "\treturn sum", "new": "\tdone := make(chan int)\n\tgo func() { sum = 5; done <- 1 }()\n\tsum = 5\n\t<-done\n\treturn sum", "why": "writes sum from two goroutines"}

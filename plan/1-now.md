@@ -795,7 +795,7 @@ Stage 2 reads this section first.
   - **`go run` always exits with 1** when the program fails. Build `tools/grade` to see its exit codes 1 and 2.
   - **A mutant may survive because another call hides it.** Run a new test against its mutant before trusting it. One of the mutants written here survived the first time.
 - **Open questions for the owner:**
-  - *Answered 2026-12-24:* `make vuln` failed on go1.27.2 because of four standard library advisories. `go.mod` and CI now require go1.27.5, and the whole gate passes on it.
+  - *Answered 2026-12-24:* `make vuln` failed on go1.27.2 because of four standard library advisories. `go.mod` and CI now require go1.27.5, and the whole gate passes on it, including `make soak`.
   - *Answered:* the topics in `notes-from-review.md` are covered in Stage 2.
   - *Answered:* `grade.json` moves out of the unit directories, in Stage 2 part A.
 

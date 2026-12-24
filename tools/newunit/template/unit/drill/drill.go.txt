@@ -1,0 +1,7 @@
+// Package drill holds short exercises. Each one is about a single trap.
+package drill
+
+// First TODO: describe the contract, not the design.
+func First() int {
+	panic("TODO: implement First")
+}

@@ -18,108 +18,189 @@ type status int
 const (
 	statusOK        status = iota
 	statusFailed           // a solution fails its suite, or a mutant survives
-	statusSpecError        // grade.json is wrong, so nothing was proved
+	statusSpecError        // the spec is wrong, so nothing was proved
 )
 
-// result is the outcome for one solution or mutant.
+type kind int
+
+const (
+	kindSolution   kind = iota // must pass
+	kindMutant                 // must fail
+	kindOriginal               // the broken program, which must fail the hidden check
+	kindRegression             // the solution's regression test
+)
+
+// result is the outcome for one implementation.
 type result struct {
+	kind   kind
 	name   string
 	status status
 	detail string // one line
 	output string // shown below the line when set
 }
 
+// unreadable turns r into a report that the spec is wrong.
+func (r result) unreadable(err error) result {
+	r.status, r.detail, r.output = statusSpecError, "cannot be graded", err.Error()
+	return r
+}
+
 type unitReport struct {
-	unit     *Unit
-	solution result
-	mutants  []result
+	unit    *Unit
+	results []result // the solution first
+	skipped int      // checks left out because the solution fails
 }
 
 // grader checks units against their solutions and mutants.
 type grader struct {
 	tmp   string
-	count int           // overrides the count in grade.json when positive
+	count int           // overrides the count in the spec when positive
 	slots chan struct{} // limits how many suites build or run at once
 }
 
-// gradeUnit checks the solution first. If it fails, the mutants are skipped:
-// a suite that rejects correct code says nothing by rejecting wrong code.
+// gradeUnit checks the solution first. If it fails, the rest is skipped: a
+// suite that rejects correct code says nothing by rejecting wrong code.
 func (g *grader) gradeUnit(ctx context.Context, u *Unit, mutants bool) unitReport {
-	rep := unitReport{unit: u, solution: g.gradeSolution(ctx, u)}
-	if !mutants || rep.solution.status != statusOK {
+	rep := unitReport{unit: u, results: []result{g.gradeSolution(ctx, u)}}
+	if !mutants {
 		return rep
 	}
-	rep.mutants = make([]result, len(u.Spec.Mutants))
+	var checks []func() result
+	if fix := u.Spec.Fix; fix != nil {
+		checks = append(checks, func() result { return g.gradeOriginal(ctx, u) })
+		if fix.Regression != "" {
+			checks = append(checks, func() result { return g.gradeRegression(ctx, u) })
+		}
+	}
+	for _, m := range u.Spec.Mutants {
+		checks = append(checks, func() result { return g.gradeMutant(ctx, u, m) })
+	}
+	if rep.results[0].status != statusOK {
+		rep.skipped = len(checks)
+		return rep
+	}
+	more := make([]result, len(checks))
 	var wg sync.WaitGroup
-	for i, m := range u.Spec.Mutants {
-		wg.Go(func() { rep.mutants[i] = g.gradeMutant(ctx, u, m) })
+	for i, check := range checks {
+		wg.Go(func() { more[i] = check() })
 	}
 	wg.Wait()
+	rep.results = append(rep.results, more...)
 	return rep
 }
 
 func (g *grader) gradeSolution(ctx context.Context, u *Unit) result {
 	r := result{name: "solution"}
-	out, err := g.try(ctx, u, u.overlay(), true)
+	o, err := u.solved()
+	if err != nil {
+		return r.unreadable(err)
+	}
+	out, err := g.try(ctx, u, o, true)
 	switch {
 	case err != nil:
-		r.status, r.detail = statusSpecError, "cannot be graded"
-		r.output = err.Error()
+		return r.unreadable(err)
 	case out.failed:
-		r.status, r.detail = statusFailed, "fails "+describe(out)
-		r.output = out.output
+		r.status, r.detail, r.output = statusFailed, "fails "+describe(out), out.output
 	}
 	return r
+}
+
+// gradeOriginal checks that the hidden check rejects the broken program.
+func (g *grader) gradeOriginal(ctx context.Context, u *Unit) result {
+	r := result{kind: kindOriginal, name: "original"}
+	o, err := u.checked()
+	if err != nil {
+		return r.unreadable(err)
+	}
+	out, err := g.try(ctx, u, u.broken(o), false)
+	return r.reject(out, err, "PASSES the hidden check, so there is nothing to find")
+}
+
+// gradeRegression checks that the solution's regression test passes on the
+// solution and fails on the broken program.
+func (g *grader) gradeRegression(ctx context.Context, u *Unit) result {
+	r := result{kind: kindRegression, name: "regression test"}
+	o, err := u.onlyTest(u.path(u.Spec.Fix.Regression))
+	if err != nil {
+		return r.unreadable(err)
+	}
+	for stub, solution := range u.Spec.Replace {
+		o[u.path(stub)] = u.path(solution)
+	}
+	out, err := g.try(ctx, u, o, true)
+	if err != nil {
+		return r.unreadable(err)
+	}
+	if out.failed {
+		r.status, r.detail, r.output = statusFailed, "fails on the solution: "+describe(out), out.output
+		return r
+	}
+	out, err = g.try(ctx, u, u.broken(o), false)
+	return r.reject(out, err, "PASSES on the original, so it would not have caught the bug")
 }
 
 func (g *grader) gradeMutant(ctx context.Context, u *Unit, m Mutant) result {
-	r := result{name: m.Name}
-	specError := func(err error) result {
-		r.status, r.detail = statusSpecError, "cannot be graded"
-		r.output = err.Error()
-		return r
-	}
-
-	stub, src, err := u.render(m)
+	r := result{kind: kindMutant, name: "mutant " + m.Name}
+	o, err := u.solved()
 	if err != nil {
-		return specError(err)
+		return r.unreadable(err)
+	}
+	if err := g.mutate(u, m, o); err != nil {
+		return r.unreadable(err)
+	}
+	// Run on after the first failure, to learn every test that rejects it.
+	out, err := g.try(ctx, u, o, false)
+	return r.reject(out, err, "SURVIVED: "+m.Why)
+}
+
+// mutate writes the mutant to a temporary file and adds it to o.
+func (g *grader) mutate(u *Unit, m Mutant, o overlay) error {
+	target, src, err := u.render(m)
+	if err != nil {
+		return err
 	}
 	dir, err := os.MkdirTemp(g.tmp, "mutant-")
 	if err != nil {
-		return specError(err)
+		return err
 	}
-	file := filepath.Join(dir, filepath.Base(stub))
+	file := filepath.Join(dir, filepath.Base(target))
 	if err := os.WriteFile(file, src, 0o644); err != nil {
-		return specError(err)
+		return err
 	}
-	overlay := u.overlay()
-	overlay[stub] = file
+	o[target] = file
+	return nil
+}
 
-	// Run on after the first failure, to learn every test that rejects it.
-	out, err := g.try(ctx, u, overlay, false)
+// reject fills in r for an implementation that has to fail its suite.
+func (r result) reject(out outcome, err error, survived string) result {
 	switch {
 	case err != nil:
-		return specError(err)
+		return r.unreadable(err)
 	case !out.failed:
-		r.status, r.detail = statusFailed, "SURVIVED: "+m.Why
+		r.status, r.detail = statusFailed, survived
 	case len(out.tests) == 0 && !strings.Contains(out.output, "=== RUN"):
 		// It died in an init function or in TestMain, so no test judged it.
-		return specError(errors.New("the test binary failed before any test ran:\n" + out.output))
-	default:
+		return r.unreadable(errors.New("the test binary failed before any test ran:\n" + out.output))
+	case r.kind == kindMutant:
 		r.detail = "killed by " + describe(out)
+	default:
+		r.detail = "fails " + describe(out)
+	}
+	if r.kind == kindRegression && r.status == statusOK {
+		r.detail = "passes on the solution, " + r.detail + " on the original"
 	}
 	return r
 }
 
-// try builds the unit with overlay and runs its suite.
-func (g *grader) try(ctx context.Context, u *Unit, overlay map[string]string, failFast bool) (outcome, error) {
+// try builds the unit with o and runs its suite.
+func (g *grader) try(ctx context.Context, u *Unit, o overlay, failFast bool) (outcome, error) {
 	select {
 	case g.slots <- struct{}{}:
 		defer func() { <-g.slots }()
 	case <-ctx.Done():
 		return outcome{}, ctx.Err()
 	}
-	s, err := u.build(ctx, g.tmp, overlay)
+	s, err := u.build(ctx, g.tmp, o)
 	if err != nil {
 		return outcome{}, err
 	}
@@ -151,56 +232,63 @@ func describe(out outcome) string {
 type tally struct {
 	units, failing         int
 	mutants, killed, lived int
+	broken                 int // broken programs that fail as they should
 	specErrors             int
 	worst                  status
 }
 
 func (t *tally) add(rep unitReport) {
 	t.units++
-	for i, r := range append([]result{rep.solution}, rep.mutants...) {
+	for _, r := range rep.results {
 		t.worst = max(t.worst, r.status)
-		if i > 0 {
+		if r.kind == kindMutant {
 			t.mutants++
 		}
 		switch {
 		case r.status == statusSpecError:
 			t.specErrors++
-		case i == 0 && r.status == statusFailed:
-			t.failing++
-		case i > 0 && r.status == statusFailed:
+		case r.kind == kindMutant && r.status == statusFailed:
 			t.lived++
-		case i > 0:
+		case r.kind == kindMutant:
 			t.killed++
+		case r.status == statusFailed:
+			t.failing++
+		case r.kind == kindOriginal:
+			t.broken++
 		}
 	}
 }
 
 func (t *tally) String() string {
-	return fmt.Sprintf("grade: %d units, %d failing solutions, %d mutants, %d killed, %d survivors, %d spec errors",
+	s := fmt.Sprintf("grade: %d units, %d failing solutions, %d mutants, %d killed, %d survivors, %d spec errors",
 		t.units, t.failing, t.mutants, t.killed, t.lived, t.specErrors)
+	if t.broken > 0 {
+		s += fmt.Sprintf(", %d broken programs", t.broken)
+	}
+	return s
 }
 
 func (rep unitReport) print(w io.Writer) {
 	fmt.Fprintln(w, rep.unit.Name)
-	for i, r := range append([]result{rep.solution}, rep.mutants...) {
-		label := "ok  "
-		switch r.status {
-		case statusFailed:
-			label = "FAIL"
-		case statusSpecError:
-			label = "SPEC"
-		}
-		name := r.name
-		if i > 0 {
-			name = "mutant " + name
-		}
-		fmt.Fprintln(w, strings.TrimRight(fmt.Sprintf("  %s  %-34s %s", label, name, r.detail), " "))
-		if r.output != "" {
-			fmt.Fprintln(w, indent(lastLines(r.output, 40), "        "))
-		}
+	for _, r := range rep.results {
+		r.print(w)
 	}
-	if rep.solution.status != statusOK && len(rep.unit.Spec.Mutants) > 0 && rep.mutants == nil {
-		fmt.Fprintf(w, "  --    %d mutants skipped\n", len(rep.unit.Spec.Mutants))
+	if rep.skipped > 0 {
+		fmt.Fprintf(w, "  --    %d other checks skipped\n", rep.skipped)
+	}
+}
+
+func (r result) print(w io.Writer) {
+	label := "ok  "
+	switch r.status {
+	case statusFailed:
+		label = "FAIL"
+	case statusSpecError:
+		label = "SPEC"
+	}
+	fmt.Fprintln(w, strings.TrimRight(fmt.Sprintf("  %s  %-34s %s", label, r.name, r.detail), " "))
+	if r.output != "" {
+		fmt.Fprintln(w, indent(lastLines(r.output, 40), "        "))
 	}
 }
 

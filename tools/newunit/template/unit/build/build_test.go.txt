@@ -1,0 +1,9 @@
+package build
+
+import "testing"
+
+func TestInvariant1(t *testing.T) {
+	if got := Component(); got != 1 {
+		t.Errorf("Component() = %d; want 1", got)
+	}
+}

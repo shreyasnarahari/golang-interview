@@ -1,8 +1,9 @@
 # golang-interview — common tasks
 #
 # Practise
-#   make exercise T=06            grade your code in module 06: PASS, FAIL or TODO per test
-#   make capstone C=rate-limiter  grade your code in a capstone
+#   make try U=lifetimes/build    grade your work in a unit, a capstone or one part of them
+#   make tests U=testing/build    grade the tests that you wrote; HINTS=1 explains survivors
+#   make debug U=debug/01         grade your repair of a broken program
 #   make anki                     export the question banks to anki.tsv
 #
 # Check the repository
@@ -21,7 +22,7 @@
 #   make vuln       govulncheck
 #   make soak       run every solution 100 times to find flaky tests (several minutes)
 
-.PHONY: exercise capstone anki tools ci fmt vet lint build tooltest grade test race claims mdcheck labs vuln soak
+.PHONY: try tests debug anki tools ci fmt vet lint build tooltest grade test race claims mdcheck labs vuln soak
 
 # Tool versions are pinned here and nowhere else. CI installs them with
 # `make tools`. They are not `tool` directives in go.mod, because golangci-lint
@@ -37,7 +38,7 @@ test race:
 	go run ./tools/grade -solutions
 
 grade:
-	go run ./tools/grade
+	go run ./tools/grade -min-mutants 4
 
 soak:
 	go run ./tools/grade -solutions -count 100
@@ -53,15 +54,21 @@ vet:
 	go vet ./...
 
 fmt:
-	@test -z "$$(gofmt -l .)" || (echo "not gofmt-clean:"; gofmt -l .; exit 1)
+	@bad=$$(gofmt -l . $$(find grading tools -name '*.go.txt')); test -z "$$bad" || { echo "not gofmt-clean:"; echo "$$bad"; exit 1; }
 
-exercise:
-	@if [ -z "$(T)" ]; then echo "usage: make exercise T=06"; exit 1; fi
-	go run ./tools/grade -mine $(T)
+need = $(if $($(1)),,$(error usage: make $@ $(1)=$(2)))
 
-capstone:
-	@if [ -z "$(C)" ]; then echo "usage: make capstone C=rate-limiter"; exit 1; fi
-	go run ./tools/grade -mine $(C)
+try:
+	$(call need,U,lifetimes/build)
+	go run ./tools/grade -mine $(U)
+
+tests:
+	$(call need,U,testing/build)
+	go run ./tools/grade -tests $(U) $(if $(HINTS),-hints)
+
+debug:
+	$(call need,U,debug/01)
+	go run ./tools/grade -debug $(U)
 
 # Labs that serve until interrupted. They are built but not run.
 SERVER_LABS := pprofserver

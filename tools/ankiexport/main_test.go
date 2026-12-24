@@ -52,7 +52,7 @@ func TestMissingFrequencyIsAnError(t *testing.T) {
 
 // The real question banks must export cleanly: one line per card, three columns.
 func TestExportOfTheQuestionBanks(t *testing.T) {
-	cards, err := readCards("../../core-topics")
+	cards, err := readCards("../../real-interview-q/recall")
 	if err != nil {
 		t.Fatal(err)
 	}

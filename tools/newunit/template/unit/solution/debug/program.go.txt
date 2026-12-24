@@ -1,0 +1,7 @@
+// Package program is the repaired version.
+package program
+
+// Answer returns 1.
+func Answer() int {
+	return 1
+}

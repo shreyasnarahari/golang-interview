@@ -12,12 +12,14 @@ import (
 	"time"
 )
 
-// Spec is the content of a unit's grade.json. Every path is relative to the
-// directory that holds the file.
+// Spec says how to grade one directory. The file grading/P.json is the spec for
+// the directory P, and grading/P/ holds the files that only the grader needs.
+// Specs are kept away from the exercises because they give away the answers.
 type Spec struct {
-	// Package is the package under test, such as "./exercises".
+	// Package is the package under test, relative to P. The default is ".".
 	Package string `json:"package"`
-	// Replace maps each stub file to the solution file that is swapped in.
+	// Replace maps each stub file to the solution file that is swapped in. Both
+	// are relative to P. The stub may be a test file: see Pass.
 	Replace map[string]string `json:"replace"`
 	// Count is how many times the suite runs. The default is 1.
 	Count int `json:"count"`
@@ -25,55 +27,87 @@ type Spec struct {
 	Timeout string `json:"timeout"`
 	// Mutants are known-wrong implementations that the suite must reject.
 	Mutants []Mutant `json:"mutants"`
+	// Pass marks a unit in which the learner writes the tests and not the code.
+	// It is how many mutants those tests must reject.
+	Pass int `json:"pass"`
+	// Fix marks a unit in which the learner repairs a broken program.
+	Fix *Fix `json:"fix"`
 }
 
-// Mutant is one known-wrong implementation. It is either an edit of a solution
-// file (File, Old and New) or a whole file (Source).
+// Fix describes a broken program and how to recognise that it was repaired.
+type Fix struct {
+	// Original maps each broken file, relative to P, to a pristine copy in
+	// grading/P. The learner edits the first, so the second is what "the
+	// original" means.
+	Original map[string]string `json:"original"`
+	// Check is a hidden test file in grading/P. It fails on the original.
+	Check string `json:"check"`
+	// Regression is the solution's own regression test, relative to P. It must
+	// fail on the original too. When it is set, the learner has to write a
+	// regression test and a DIAGNOSIS.md.
+	Regression string `json:"regression"`
+}
+
+// Mutant is one known-wrong implementation. It is either an edit of one file
+// (File, Old and New) or a whole file (Source).
 type Mutant struct {
 	Name string `json:"name"`
-	// File is the solution file to change. It may be omitted for a Source
-	// mutant when the unit has only one solution file.
+	// File is the solution file to change, or a file of the unit itself when the
+	// unit's code is given. It may be omitted if there is one solution file.
 	File string `json:"file,omitempty"`
 	// Old must occur exactly once in File. New replaces it.
 	Old string `json:"old,omitempty"`
 	New string `json:"new,omitempty"`
-	// Source is a complete replacement for File. Name it *.go.txt so that the
-	// go tool does not compile it as part of a package.
+	// Source is a complete replacement for File, in grading/P. Name it *.go.txt
+	// so that the go tool does not compile it as part of a package.
 	Source string `json:"source,omitempty"`
 	// Why says what is wrong with the mutant.
 	Why string `json:"why"`
 }
 
-// Unit is a directory with a grade.json.
+// Unit is a directory with a spec.
 type Unit struct {
-	Name    string // base name of the directory
-	Dir     string // absolute path
+	Name    string // slash-separated path of the directory, such as "debug/01-job-queue-stops"
+	Dir     string // absolute path of the directory
+	Support string // absolute path of the directory with the grader's own files
 	Spec    Spec
 	Timeout time.Duration
 }
 
-// discover finds every unit below root and returns them in path order. It
-// looks at nothing but grade.json, so units can move freely.
+// gradingDir holds the specs, below the root.
+const gradingDir = "grading"
+
+// keySuffix marks the answer keys of labs, which tools/lab reads.
+const keySuffix = ".key.json"
+
+// discover finds every spec below root/grading and returns the units in path
+// order.
 func discover(root string) ([]*Unit, error) {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	base := filepath.Join(root, gradingDir)
 	var units []*Unit
 	var errs []error
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() {
-			hidden := strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata"
-			if path != root && hidden {
-				return filepath.SkipDir
-			}
+		if d.IsDir() || filepath.Ext(path) != ".json" || strings.HasSuffix(path, keySuffix) {
 			return nil
 		}
-		if d.Name() != "grade.json" {
-			return nil
-		}
-		u, err := loadUnit(path)
+		rel, err := filepath.Rel(base, strings.TrimSuffix(path, ".json"))
 		if err != nil {
-			errs = append(errs, err)
+			return err
+		}
+		u := &Unit{
+			Name:    filepath.ToSlash(rel),
+			Dir:     filepath.Join(root, rel),
+			Support: filepath.Join(base, rel),
+		}
+		if err := u.load(path); err != nil {
+			errs = append(errs, fmt.Errorf("%s/%s.json: %w", gradingDir, u.Name, err))
 			return nil
 		}
 		units = append(units, u)
@@ -85,44 +119,60 @@ func discover(root string) ([]*Unit, error) {
 	return units, errors.Join(errs...)
 }
 
-func loadUnit(path string) (*Unit, error) {
-	abs, err := filepath.Abs(path)
+func (u *Unit) load(path string) error {
+	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
-	}
-	f, err := os.Open(abs)
-	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = f.Close() }()
-
-	u := &Unit{Dir: filepath.Dir(abs)}
-	u.Name = filepath.Base(u.Dir)
 	dec := json.NewDecoder(f)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&u.Spec); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return err
 	}
-	if err := u.validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return u, nil
+	return u.validate()
 }
 
 func (u *Unit) validate() error {
 	s := &u.Spec
 	if s.Package == "" {
-		return errors.New(`"package" is missing`)
+		s.Package = "."
 	}
 	if len(s.Replace) == 0 {
 		return errors.New(`"replace" is missing`)
 	}
+	exists := func(field, path string) error {
+		if _, err := os.Stat(path); err != nil {
+			return fmt.Errorf("%q: %w", field, err)
+		}
+		return nil
+	}
 	for stub, solution := range s.Replace {
-		for _, p := range []string{stub, solution} {
-			if _, err := os.Stat(u.path(p)); err != nil {
-				return fmt.Errorf(`"replace": %w`, err)
+		if err := errors.Join(exists("replace", u.path(stub)), exists("replace", u.path(solution))); err != nil {
+			return err
+		}
+	}
+	if f := s.Fix; f != nil {
+		if len(f.Original) == 0 || f.Check == "" {
+			return errors.New(`"fix" needs "original" and "check"`)
+		}
+		if err := exists("check", u.support(f.Check)); err != nil {
+			return err
+		}
+		if err := exists("regression", u.path(f.Regression)); err != nil {
+			return err
+		}
+		for file, pristine := range f.Original {
+			if _, ok := s.Replace[file]; !ok {
+				return fmt.Errorf(`"original": %s has no entry in "replace"`, file)
+			}
+			if err := exists("original", u.support(pristine)); err != nil {
+				return err
 			}
 		}
+	}
+	if s.Pass < 0 || s.Pass > len(s.Mutants) {
+		return fmt.Errorf(`"pass" is %d, but there are %d mutants`, s.Pass, len(s.Mutants))
 	}
 	if s.Count < 0 {
 		return fmt.Errorf(`"count" is %d`, s.Count)
@@ -155,57 +205,100 @@ func (u *Unit) path(rel string) string {
 	return filepath.Join(u.Dir, filepath.FromSlash(rel))
 }
 
-// matches reports whether query names the unit: "07" and
-// "07-concurrency-patterns-sync-package" both name module 07.
-func (u *Unit) matches(query string) bool {
-	return u.Name == query || strings.HasPrefix(u.Name, query+"-")
+func (u *Unit) support(rel string) string {
+	return filepath.Join(u.Support, filepath.FromSlash(rel))
 }
 
-// overlay returns the stub-to-solution replacements with absolute paths.
-func (u *Unit) overlay() map[string]string {
-	abs := make(map[string]string, len(u.Spec.Replace))
-	for stub, solution := range u.Spec.Replace {
-		abs[u.path(stub)] = u.path(solution)
+// An overlay maps files that the compiler wants to the files that it gets. An
+// empty value hides a file. Both sides are absolute paths.
+type overlay map[string]string
+
+// solved swaps in the solution. In a unit with a broken program, the hidden
+// check is the only test file.
+func (u *Unit) solved() (overlay, error) {
+	o := make(overlay)
+	if u.Spec.Fix != nil {
+		var err error
+		if o, err = u.checked(); err != nil {
+			return nil, err
+		}
 	}
-	return abs
+	for stub, solution := range u.Spec.Replace {
+		o[u.path(stub)] = u.path(solution)
+	}
+	return o, nil
 }
 
-// render returns the mutant's source and the stub file it stands in for. An
+// checked replaces every test file by the hidden check.
+func (u *Unit) checked() (overlay, error) {
+	return u.onlyTest(u.support(u.Spec.Fix.Check))
+}
+
+// onlyTest hides every test file of the package and adds one other.
+func (u *Unit) onlyTest(file string) (overlay, error) {
+	dir := u.path(u.Spec.Package)
+	present, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+	if err != nil {
+		return nil, err
+	}
+	o := make(overlay)
+	for _, p := range present {
+		o[p] = ""
+	}
+	o[filepath.Join(dir, "zz_grade_test.go")] = file
+	return o, nil
+}
+
+// broken puts the original program back into o.
+func (u *Unit) broken(o overlay) overlay {
+	for file, pristine := range u.Spec.Fix.Original {
+		o[u.path(file)] = u.support(pristine)
+	}
+	return o
+}
+
+// render returns the mutant's source and the file that it stands in for. An
 // error means the spec is wrong, not that the mutant is.
-func (u *Unit) render(m Mutant) (stub string, src []byte, err error) {
-	stubs := make([]string, 0, 1)
+func (u *Unit) render(m Mutant) (target string, src []byte, err error) {
+	var targets, solutions []string
 	for stub, solution := range u.Spec.Replace {
-		if m.File == solution || m.File == "" && m.Source != "" {
-			stubs = append(stubs, stub)
+		solutions = append(solutions, solution)
+		if m.File == solution || m.File == "" {
+			targets = append(targets, stub)
 		}
 	}
-	if len(stubs) != 1 {
-		solutions := make([]string, 0, len(u.Spec.Replace))
-		for _, s := range u.Spec.Replace {
-			solutions = append(solutions, s)
+	file := m.File
+	switch {
+	case len(targets) == 1:
+		file = u.Spec.Replace[targets[0]]
+	case len(targets) == 0 && filepath.IsLocal(filepath.FromSlash(m.File)):
+		targets = []string{m.File} // the unit's own code, which has no stub
+		if _, err := os.Stat(u.path(m.File)); err == nil {
+			break
 		}
+		fallthrough
+	default:
 		slices.Sort(solutions)
-		return "", nil, fmt.Errorf(`"file" is %q; want one of %q`, m.File, solutions)
+		return "", nil, fmt.Errorf(`"file" is %q; want one of %q or a file of the unit`, m.File, solutions)
 	}
-	stub = u.path(stubs[0])
+	target = u.path(targets[0])
 
 	if m.Source != "" {
 		if m.Old != "" || m.New != "" {
 			return "", nil, errors.New(`"source" cannot be combined with "old" and "new"`)
 		}
-		src, err = os.ReadFile(u.path(m.Source))
-		return stub, src, err
+		src, err = os.ReadFile(u.support(m.Source))
+		return target, src, err
 	}
-
 	if m.Old == "" || m.Old == m.New {
 		return "", nil, errors.New(`"old" must be set and differ from "new"`)
 	}
-	src, err = os.ReadFile(u.path(m.File))
+	src, err = os.ReadFile(u.path(file))
 	if err != nil {
 		return "", nil, err
 	}
 	if n := strings.Count(string(src), m.Old); n != 1 {
-		return "", nil, fmt.Errorf(`"old" occurs %d times in %s; want exactly 1`, n, m.File)
+		return "", nil, fmt.Errorf(`"old" occurs %d times in %s; want exactly 1`, n, file)
 	}
-	return stub, []byte(strings.Replace(string(src), m.Old, m.New, 1)), nil
+	return target, []byte(strings.Replace(string(src), m.Old, m.New, 1)), nil
 }

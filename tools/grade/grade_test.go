@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -104,7 +105,7 @@ func TestFailingSolutionSkipsMutants(t *testing.T) {
 	wantLines(t, out,
 		"FAIL solution fails TestAdd",
 		"add_test.go:7: Add(2, 3) = 6; want 5",
-		"-- 1 mutants skipped",
+		"-- 1 other checks skipped",
 	)
 }
 
@@ -134,9 +135,114 @@ func TestMineReportsEveryTest(t *testing.T) {
 
 func TestUnknownUnit(t *testing.T) {
 	t.Parallel()
-	for _, flag := range []string{"-unit", "-mine"} {
-		if code, _ := grade(t, flag, "nope"); code != 2 {
-			t.Errorf("%s nope: exit code %d; want 2", flag, code)
+	for _, args := range [][]string{
+		{"-unit", "nope"}, {"-mine", "nope"},
+		{"-tests", "clean"}, // exists, but the learner writes no tests there
+		{"-debug", "clean"}, // exists, but it is not a broken program
+		{"-unit", "clean", "-mine", "clean"},
+	} {
+		if code, _ := grade(t, args...); code != 2 {
+			t.Errorf("%q: exit code %d; want 2", args, code)
+		}
+	}
+}
+
+func TestBrokenProgram(t *testing.T) {
+	t.Parallel()
+	code, out := grade(t, "-unit", "unrepaired")
+	if code != 0 {
+		t.Errorf("exit code %d; want 0", code)
+	}
+	wantLines(t, out,
+		"ok solution",
+		"ok original fails TestHidden",
+		"ok regression test passes on the solution, fails TestLastElementCounts on the original",
+		"ok mutant still-wrong killed by TestHidden",
+		"grade: 1 units, 0 failing solutions, 1 mutants, 1 killed, 0 survivors, 0 spec errors, 1 broken programs",
+	)
+}
+
+func TestToothlessChecksAreReported(t *testing.T) {
+	t.Parallel()
+	code, out := grade(t, "-unit", "toothless")
+	if code != 1 {
+		t.Errorf("exit code %d; want 1", code)
+	}
+	wantLines(t, out,
+		"FAIL original PASSES the hidden check, so there is nothing to find",
+		"FAIL regression test PASSES on the original, so it would not have caught the bug",
+	)
+}
+
+func TestDebugAcceptsACompleteRepair(t *testing.T) {
+	t.Parallel()
+	code, out := grade(t, "-debug", "repaired")
+	if code != 0 {
+		t.Errorf("exit code %d; want 0:\n%s", code, out)
+	}
+	wantLines(t, out,
+		"PASS TestHidden",
+		"PASS accepts your fix",
+		"PASS rejects the original: TestLastElementCounts",
+		"PASS complete;...",
+	)
+}
+
+func TestDebugRejectsAnIncompleteRepair(t *testing.T) {
+	t.Parallel()
+	code, out := grade(t, "-mine", "unrepaired") // -mine picks the right mode
+	if code != 1 {
+		t.Errorf("exit code %d; want 1", code)
+	}
+	wantLines(t, out,
+		"FAIL TestHidden",
+		"PASS accepts your fix",
+		"FAIL passes on the original, so it would not have caught the bug",
+		`FAIL write something under: "## Root cause", "## Why this fix is enough"`,
+	)
+}
+
+func TestTestsModeScoresTheLearnersTests(t *testing.T) {
+	t.Parallel()
+	if code, out := grade(t, "-unit", "tester"); code != 0 {
+		t.Errorf("the reference tests: exit code %d; want 0:\n%s", code, out)
+	}
+	code, out := grade(t, "-tests", "tester")
+	if code != 1 {
+		t.Errorf("exit code %d; want 1", code)
+	}
+	wantLines(t, out,
+		"PASS your tests accept the correct code (1 runs)",
+		"ok mutant 1 killed by TestMine",
+		"FAIL mutant 2 SURVIVED",
+		"1 of 2 mutants killed; 2 needed",
+	)
+	_, out = grade(t, "-tests", "tester", "-hints")
+	wantLines(t, out, "FAIL mutant 2 SURVIVED: loses positive numbers")
+}
+
+func TestMinMutants(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for path, data := range map[string]string{
+		"go.mod":                  "module x\n",
+		"unit/build/a.go":         "package a\n\nconst A = 1\n",
+		"unit/build/b.txt":        "package a\n\nconst A = 2\n",
+		"unit/build/a_test.go":    "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif A != 2 {\n\t\tt.Fail()\n\t}\n}\n",
+		"grading/unit/build.json": `{"replace": {"a.go": "b.txt"}}`,
+	} {
+		file := filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for n, want := range map[string]int{"0": 0, "1": 1} {
+		var out strings.Builder
+		if code := run(t.Context(), []string{"-root", root, "-min-mutants", n}, &out, &out); code != want {
+			t.Errorf("-min-mutants %s: exit code %d; want %d:\n%s", n, code, want, out.String())
 		}
 	}
 }
@@ -149,27 +255,12 @@ func TestNoUnitsIsAnError(t *testing.T) {
 	}
 }
 
-func TestUnitNames(t *testing.T) {
-	u := &Unit{Name: "07-concurrency-patterns-sync-package"}
-	for query, want := range map[string]bool{
-		"07":                                   true,
-		"07-concurrency":                       true,
-		"07-concurrency-patterns-sync-package": true,
-		"0":                                    false,
-		"7":                                    false,
-		"sync":                                 false,
-	} {
-		if got := u.matches(query); got != want {
-			t.Errorf("matches(%q) = %v; want %v", query, got, want)
-		}
-	}
-}
-
 func TestInvalidSpecs(t *testing.T) {
 	const ok = `"package": ".", "replace": {"a.go": "b.go"}`
 	for name, tt := range map[string]struct{ spec, want string }{
 		"unknown field":  {`{` + ok + `, "mutant": []}`, `unknown field "mutant"`},
-		"no package":     {`{"replace": {"a.go": "b.go"}}`, `"package" is missing`},
+		"bad pass":       {`{` + ok + `, "pass": 1}`, `"pass" is 1, but there are 0 mutants`},
+		"fix, no check":  {`{` + ok + `, "fix": {"original": {"a.go": "a.txt"}}}`, `"fix" needs "original" and "check"`},
 		"no replace":     {`{"package": "."}`, `"replace" is missing`},
 		"missing file":   {`{"package": ".", "replace": {"a.go": "c.go"}}`, `c.go`},
 		"bad timeout":    {`{` + ok + `, "timeout": "soon"}`, `"timeout" is "soon"`},
@@ -178,7 +269,10 @@ func TestInvalidSpecs(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			for file, data := range map[string]string{"a.go": "", "b.go": "", "grade.json": tt.spec} {
+			if err := errors.Join(os.Mkdir(filepath.Join(dir, "u"), 0o755), os.Mkdir(filepath.Join(dir, "grading"), 0o755)); err != nil {
+				t.Fatal(err)
+			}
+			for file, data := range map[string]string{"u/a.go": "", "u/b.go": "", "grading/u.json": tt.spec} {
 				if err := os.WriteFile(filepath.Join(dir, file), []byte(data), 0o644); err != nil {
 					t.Fatal(err)
 				}

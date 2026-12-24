@@ -1,7 +1,7 @@
 // Command ankiexport converts the question banks into a deck that Anki can
 // import (anki.tsv).
 //
-// It reads core-topics/<NN-*>/question-bank/*.md, where a card looks like this:
+// It reads real-interview-q/recall/<NN-*>/*.md, where a card looks like this:
 //
 //	### Q: <question, one line>
 //	<optional code that the question is about>
@@ -37,7 +37,7 @@ type card struct {
 func main() {
 	out := flag.String("out", "anki.tsv", "output `file`")
 	flag.Parse()
-	cards, err := readCards("core-topics")
+	cards, err := readCards(filepath.Join("real-interview-q", "recall"))
 	if err == nil {
 		err = os.WriteFile(*out, []byte(encode(cards)), 0o644)
 	}
@@ -55,7 +55,7 @@ func readCards(root string) ([]card, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || filepath.Ext(path) != ".md" || filepath.Base(filepath.Dir(path)) != "question-bank" {
+		if d.IsDir() || filepath.Ext(path) != ".md" {
 			return nil
 		}
 		data, err := os.ReadFile(path)

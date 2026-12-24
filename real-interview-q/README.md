@@ -28,6 +28,12 @@ This directory contains company-specific Go interview question banks, architectu
 
 ---
 
+## 🗂️ Recall questions
+
+[`recall/`](recall/) has 14 or 15 short questions with answers for each of 15 topics, from the basics to the runtime. `make anki` turns them into an Anki deck. They are for keeping facts fresh, not for learning them: the units in [the main path](../README.md) do that.
+
+---
+
 ## 🏗️ System Design Walkthroughs
 
 Go-centric system-design walkthroughs for senior rounds — requirements, architecture, scaling, and the exact Go primitives to name-drop, cross-referenced to the `core-topics/` modules and `capstones/` projects.

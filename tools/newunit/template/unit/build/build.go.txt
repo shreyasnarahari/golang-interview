@@ -1,0 +1,9 @@
+// Package build is the unit's component. TODO: rename it.
+//
+//  1. TODO: a numbered invariant, with a test.
+package build
+
+// Component TODO: describe the contract, not the design.
+func Component() int {
+	panic("TODO: implement Component")
+}

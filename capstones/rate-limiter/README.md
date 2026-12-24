@@ -73,7 +73,7 @@ acceptance tests in `limiter_test.go` are red by design. Make them green,
 then compare with `solution/`, which is graded with the same tests.
 
 ```text
-make capstone C=rate-limiter               # your code: PASS, FAIL or TODO per test
+make try U=rate-limiter               # your code: PASS, FAIL or TODO per test
 go run ./tools/grade -unit rate-limiter    # the reference solution
 ```
 

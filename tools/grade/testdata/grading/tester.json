@@ -1,0 +1,8 @@
+{
+  "replace": {"abs_test.go": "solution/abs_test.go"},
+  "pass": 2,
+  "mutants": [
+    {"name": "identity", "file": "abs.go", "old": "return -n", "new": "return n", "why": "keeps the sign"},
+    {"name": "zero", "file": "abs.go", "old": "return n\n", "new": "return 0\n", "why": "loses positive numbers"}
+  ]
+}

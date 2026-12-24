@@ -1,21 +1,24 @@
 // Command grade checks that every reference solution passes its test suite and
 // that every known-wrong implementation (a mutant) fails it. It also grades the
-// learner's own code.
+// learner's own work.
 //
-//	go run ./tools/grade                      check all solutions and mutants
-//	go run ./tools/grade -unit 07             check one unit
-//	go run ./tools/grade -solutions           skip the mutants
-//	go run ./tools/grade -solutions -count 100
-//	go run ./tools/grade -mine 07             grade your own code
+//	go run ./tools/grade                          check all solutions and mutants
+//	go run ./tools/grade -unit lifetimes          check the parts of one unit
+//	go run ./tools/grade -solutions -count 100    check only the solutions, 100 times
 //
-// A unit is any directory with a grade.json (see Spec). It has one test suite,
-// kept beside the stub. The solution is graded by swapping it in for the stub
-// with go build's -overlay flag, so the files on disk never change.
+//	go run ./tools/grade -mine lifetimes/build    grade your own work
+//	go run ./tools/grade -tests testing/build     grade the tests that you wrote
+//	go run ./tools/grade -debug debug/01          grade your repair of a program
+//
+// The file grading/P.json says how the directory P is graded (see Spec). A
+// directory has one test suite, kept beside the stub. The solution is graded by
+// swapping it in for the stub with go build's -overlay flag, so the files on
+// disk never change.
 //
 // The exit status is 0 when everything is as it should be, 1 when a solution
-// fails or a mutant survives, and 2 when a grade.json is wrong: a mutant whose
-// "old" text is stale, for example, or one that does not compile. (go run
-// itself always exits with 1 when the program fails.)
+// fails or a mutant survives, and 2 when a spec is wrong: a mutant whose "old"
+// text is stale, for example, or one that does not compile. (go run itself
+// always exits with 1 when the program fails.)
 package main
 
 import (
@@ -26,8 +29,10 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
+	"path"
 	"runtime"
+
+	"golang-interview/tools/internal/repo"
 )
 
 func main() {
@@ -40,11 +45,15 @@ func main() {
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("grade", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	unit := flags.String("unit", "", "limit the run to one `unit`, such as 07 or job-queue")
+	unit := flags.String("unit", "", "limit the run to one `unit`, such as lifetimes or debug/01")
 	solutions := flags.Bool("solutions", false, "check only the solutions")
-	count := flags.Int("count", 0, "run each suite `n` times instead of the count in grade.json")
-	own := flags.String("mine", "", "grade your own code in one `unit`")
-	root := flags.String("root", "", "look for units below this `directory` (default: the module root)")
+	count := flags.Int("count", 0, "run each suite `n` times instead of the count in the spec")
+	least := flags.Int("min-mutants", 0, "require at least `n` mutants of every unit whose name ends in /build")
+	own := flags.String("mine", "", "grade your own work in one `unit`")
+	tests := flags.String("tests", "", "grade the tests that you wrote in one `unit`")
+	debug := flags.String("debug", "", "grade your repair of the program in one `unit`")
+	hints := flags.Bool("hints", false, "with -tests, say what is wrong with the mutants that survive")
+	root := flags.String("root", "", "the `directory` that contains grading/ (default: the module root)")
 	if err := flags.Parse(args); err != nil {
 		return int(statusSpecError)
 	}
@@ -55,9 +64,19 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if flags.NArg() > 0 {
 		return fail(fmt.Errorf("unexpected argument %q", flags.Arg(0)))
 	}
+	query, modes := "", 0
+	for _, q := range []string{*unit, *own, *tests, *debug} {
+		if q != "" {
+			query = q
+			modes++
+		}
+	}
+	if modes > 1 {
+		return fail(errors.New("use only one of -unit, -mine, -tests and -debug"))
+	}
 
 	if *root == "" {
-		dir, err := moduleRoot()
+		dir, err := repo.Root()
 		if err != nil {
 			return fail(err)
 		}
@@ -67,16 +86,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	if query := *unit + *own; query != "" {
-		if *unit != "" && *own != "" {
-			return fail(errors.New("use either -unit or -mine"))
-		}
-		if units, err = pick(units, query); err != nil {
-			return fail(err)
+	if query != "" {
+		units = pick(units, query, func(u *Unit) bool {
+			return (*tests == "" || u.Spec.Pass > 0) && (*debug == "" || u.Spec.Fix != nil)
+		})
+		if len(units) == 0 {
+			return fail(fmt.Errorf("no such unit: %q", query))
 		}
 	}
 	if len(units) == 0 {
-		return fail(fmt.Errorf("no grade.json below %s", *root))
+		return fail(fmt.Errorf("no spec below %s/%s", *root, gradingDir))
 	}
 
 	tmp, err := os.MkdirTemp("", "grade-")
@@ -84,16 +103,20 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
+	g := &grader{tmp: tmp, count: *count, slots: make(chan struct{}, jobs())}
 
-	if *own != "" {
-		st, err := mine(ctx, stdout, units[0], tmp, *count)
-		if err != nil {
-			return fail(err)
+	if query != "" && *unit == "" {
+		worst := statusOK
+		for _, u := range units {
+			st, err := g.mine(ctx, stdout, u, *hints)
+			if err != nil {
+				return fail(err)
+			}
+			worst = max(worst, st)
 		}
-		return int(st)
+		return int(worst)
 	}
 
-	g := &grader{tmp: tmp, count: *count, slots: make(chan struct{}, jobs())}
 	reports := make([]chan unitReport, len(units))
 	for i, u := range units {
 		reports[i] = make(chan unitReport, 1)
@@ -106,6 +129,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return fail(ctx.Err())
 		}
 		rep.print(stdout)
+		if n := len(rep.unit.Spec.Mutants); n < *least && path.Base(rep.unit.Name) == "build" {
+			fmt.Fprintf(stdout, "  FAIL  has %d mutants; want at least %d\n", n, *least)
+			total.worst = max(total.worst, statusFailed)
+		}
 		total.add(rep)
 	}
 	fmt.Fprintln(stdout, total.String())
@@ -118,38 +145,13 @@ func jobs() int {
 	return max(1, min(4, runtime.NumCPU()/2))
 }
 
-// pick returns the single unit that query names.
-func pick(units []*Unit, query string) ([]*Unit, error) {
+// pick returns the units that query names and keep accepts.
+func pick(units []*Unit, query string, keep func(*Unit) bool) []*Unit {
 	var found []*Unit
 	for _, u := range units {
-		if u.matches(query) {
+		if repo.Match(u.Name, query) && keep(u) {
 			found = append(found, u)
 		}
 	}
-	switch len(found) {
-	case 0:
-		return nil, fmt.Errorf("no unit named %q", query)
-	case 1:
-		return found, nil
-	default:
-		return nil, fmt.Errorf("%q names %d units, including %s and %s", query, len(found), found[0].Name, found[1].Name)
-	}
-}
-
-// moduleRoot returns the nearest parent directory with a go.mod.
-func moduleRoot() (string, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", err
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir, nil
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", errors.New("not inside a Go module")
-		}
-		dir = parent
-	}
+	return found
 }

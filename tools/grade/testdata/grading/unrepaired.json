@@ -1,0 +1,7 @@
+{
+  "replace": {"sum.go": "solution/sum.go"},
+  "fix": {"original": {"sum.go": "sum.go.txt"}, "check": "check_test.go.txt", "regression": "solution/regression_test.go"},
+  "mutants": [
+    {"name": "still-wrong", "file": "solution/sum.go", "old": "total += n", "new": "total = n", "why": "keeps only the last"}
+  ]
+}

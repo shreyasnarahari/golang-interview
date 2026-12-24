@@ -1,0 +1,7 @@
+// Package program is broken.
+package program
+
+// Answer should return 1.
+func Answer() int {
+	return 0
+}

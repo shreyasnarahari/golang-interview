@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // todo matches the panic of a stub that has not been implemented. The panic
@@ -17,31 +19,38 @@ var todo = regexp.MustCompile(`TODO: (implement [^\n\[)]+)`)
 // noise matches lines that repeat what the checklist already says.
 var noise = regexp.MustCompile(`^(=== |--- |\s+--- |FAIL$|PASS$|ok\s|exit status|-test\.shuffle)`)
 
-// mine grades the learner's own code. Each top-level test runs in a process of
-// its own, so one unimplemented stub cannot hide the other results.
-func mine(ctx context.Context, w io.Writer, u *Unit, tmp string, count int) (status, error) {
-	s, err := u.build(ctx, tmp, nil)
+// mine grades the learner's own work, in the way that the unit asks for.
+func (g *grader) mine(ctx context.Context, w io.Writer, u *Unit, hints bool) (status, error) {
+	fmt.Fprintln(w, u.Name)
+	switch {
+	case u.Spec.Fix != nil:
+		return g.mineFix(ctx, w, u)
+	case u.Spec.Pass > 0:
+		return g.mineTests(ctx, w, u, hints)
+	default:
+		return g.mineCode(ctx, w, u, nil)
+	}
+}
+
+// mineCode runs a suite against the learner's code. Each top-level test runs in
+// a process of its own, so one unimplemented stub cannot hide the others.
+func (g *grader) mineCode(ctx context.Context, w io.Writer, u *Unit, o overlay) (status, error) {
+	s, err := u.build(ctx, g.tmp, o)
 	if e, ok := errors.AsType[*buildError](err); ok {
-		fmt.Fprintf(w, "%s %s\n", u.Name, e)
+		fmt.Fprintf(w, "  FAIL  %s\n", indent(e.Error(), "        ")[8:])
 		return statusFailed, nil
 	}
 	if err != nil {
 		return statusSpecError, err
 	}
 	defer func() { _ = os.Remove(s.bin) }()
-
 	tests, err := s.list(ctx)
 	if err != nil {
 		return statusSpecError, err
 	}
-	if count <= 0 {
-		count = u.Spec.Count
-	}
-
-	fmt.Fprintln(w, u.Name)
 	passed := 0
 	for _, name := range tests {
-		out, err := s.run(ctx, count, name, true)
+		out, err := s.run(ctx, g.times(u), name, true)
 		if err != nil {
 			return statusSpecError, err
 		}
@@ -68,6 +77,148 @@ func mine(ctx context.Context, w io.Writer, u *Unit, tmp string, count int) (sta
 		return statusFailed, nil
 	}
 	return statusOK, nil
+}
+
+func (g *grader) times(u *Unit) int {
+	if g.count > 0 {
+		return g.count
+	}
+	return u.Spec.Count
+}
+
+// mineTests scores the learner's tests: they must accept the correct code and
+// reject enough of the mutants. The mutants stay anonymous unless hints is set.
+func (g *grader) mineTests(ctx context.Context, w io.Writer, u *Unit, hints bool) (status, error) {
+	out, err := g.try(ctx, u, nil, true)
+	if e, ok := errors.AsType[*buildError](err); ok {
+		fmt.Fprintf(w, "  FAIL  your tests: %s\n", e)
+		return statusFailed, nil
+	}
+	if err != nil {
+		return statusSpecError, err
+	}
+	if out.failed {
+		fmt.Fprintf(w, "  FAIL  your tests reject the correct code: %s\n", describe(out))
+		fmt.Fprintln(w, indent(reason(out.output), "          "))
+		return statusFailed, nil
+	}
+	fmt.Fprintf(w, "  PASS  your tests accept the correct code (%d runs)\n", g.times(u))
+
+	results := make([]result, len(u.Spec.Mutants))
+	var wg sync.WaitGroup
+	for i, m := range u.Spec.Mutants {
+		wg.Go(func() {
+			r := result{kind: kindMutant, name: fmt.Sprintf("mutant %d", i+1)}
+			o := make(overlay)
+			if err := g.mutate(u, m, o); err != nil {
+				results[i] = r.unreadable(err)
+				return
+			}
+			out, err := g.try(ctx, u, o, true)
+			survived := "SURVIVED"
+			if hints {
+				survived += ": " + m.Why
+			}
+			results[i] = r.reject(out, err, survived)
+		})
+	}
+	wg.Wait()
+	killed := 0
+	for _, r := range results {
+		if r.status == statusSpecError {
+			return statusSpecError, fmt.Errorf("%s: %s", r.name, r.output)
+		}
+		if r.status == statusOK {
+			killed++
+		}
+		r.print(w)
+	}
+	fmt.Fprintf(w, "%d of %d mutants killed; %d needed\n", killed, len(results), u.Spec.Pass)
+	if killed < len(results) && !hints {
+		fmt.Fprintln(w, "Add -hints to see what is wrong with the survivors.")
+	}
+	if killed < u.Spec.Pass {
+		return statusFailed, nil
+	}
+	return statusOK, nil
+}
+
+// mineFix judges the learner's repair of a broken program: the hidden check,
+// then the learner's regression test on both versions, then the diagnosis.
+func (g *grader) mineFix(ctx context.Context, w io.Writer, u *Unit) (status, error) {
+	o, err := u.checked()
+	if err != nil {
+		return statusSpecError, err
+	}
+	fmt.Fprintln(w, "hidden check on your version:")
+	worst, err := g.mineCode(ctx, w, u, o)
+	if err != nil || u.Spec.Fix.Regression == "" {
+		return worst, err
+	}
+
+	fmt.Fprintln(w, "your regression test:")
+	fail := func(format string, args ...any) {
+		worst = statusFailed
+		fmt.Fprintf(w, "  FAIL  "+format+"\n", args...)
+	}
+	out, err := g.try(ctx, u, nil, true)
+	switch e, ok := errors.AsType[*buildError](err); {
+	case ok:
+		fail("%s", e)
+	case err != nil:
+		return statusSpecError, err
+	case out.failed:
+		fail("rejects your fix: %s", describe(out))
+		fmt.Fprintln(w, indent(reason(out.output), "          "))
+	default:
+		fmt.Fprintln(w, "  PASS  accepts your fix")
+	}
+	if _, ok := errors.AsType[*buildError](err); !ok {
+		out, err = g.try(ctx, u, u.broken(make(overlay)), false)
+		switch e, ok := errors.AsType[*buildError](err); {
+		case ok:
+			fail("must compile with the original too. It %s", e)
+		case err != nil:
+			return statusSpecError, err
+		case !out.failed:
+			fail("passes on the original, so it would not have caught the bug")
+		default:
+			fmt.Fprintf(w, "  PASS  rejects the original: %s\n", describe(out))
+		}
+	}
+
+	fmt.Fprintln(w, "DIAGNOSIS.md:")
+	if missing := diagnose(u.path("DIAGNOSIS.md")); len(missing) > 0 {
+		fail("write something under: %s", strings.Join(missing, ", "))
+	} else {
+		fmt.Fprintf(w, "  PASS  complete; compare it with the write-up beside %s\n", filepath.ToSlash(u.Spec.Fix.Regression))
+	}
+	return worst, nil
+}
+
+// diagnosisParts are the headings that a DIAGNOSIS.md needs.
+var diagnosisParts = []string{"Root cause", "Evidence", "Why this fix is enough"}
+
+// diagnose returns the headings that the file lacks or leaves empty.
+func diagnose(path string) []string {
+	data, _ := os.ReadFile(path) // a missing file lacks every heading
+	filled := make(map[string]bool)
+	heading := ""
+	for line := range strings.Lines(string(data)) {
+		line = strings.TrimSpace(line)
+		if h, ok := strings.CutPrefix(line, "## "); ok {
+			heading = strings.ToLower(h)
+		} else if line != "" {
+			filled[heading] = true
+		}
+	}
+	var missing []string
+	for _, part := range diagnosisParts {
+		if !filled[strings.ToLower(part)] {
+			missing = append(missing, `"## `+part+`"`)
+		}
+	}
+	return missing
 }
 
 // reason returns the part of a failed test's output that says what went wrong.

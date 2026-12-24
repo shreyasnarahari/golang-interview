@@ -92,7 +92,7 @@ n := s.Del("k", "missing") // returns how many keys actually existed
    connections total/active) and a pprof HTTP server on a separate port.
 5. **Bounded clients**: no client can make the server buffer without limit,
    and none can hold a connection open by sending or reading nothing.
-6. **Race-clean**: every test passes with `-race`, which `make capstone` uses.
+6. **Race-clean**: every test passes with `-race`, which `make try` uses.
 
 ## Known limits of the reference
 
@@ -183,6 +183,6 @@ n := s.Del("k", "missing") // returns how many keys actually existed
 ## Running
 
 ```sh
-make capstone C=mini-redis               # your code: PASS, FAIL or TODO per test
+make try U=mini-redis               # your code: PASS, FAIL or TODO per test
 go run ./tools/grade -unit mini-redis    # the reference solution
 ```

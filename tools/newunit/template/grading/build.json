@@ -1,0 +1,7 @@
+{
+  "replace": {"build.go": "../solution/build/build.go"},
+  "count": 3,
+  "mutants": [
+    {"name": "wrong", "old": "return 1", "new": "return 2", "why": "TODO"}
+  ]
+}

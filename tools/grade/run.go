@@ -26,9 +26,8 @@ type buildError struct{ output string }
 
 func (e *buildError) Error() string { return "does not compile:\n" + e.output }
 
-// build compiles the unit's suite with -race. Each key of overlay is a file
-// that the compiler reads from the path in the value instead.
-func (u *Unit) build(ctx context.Context, tmp string, overlay map[string]string) (*suite, error) {
+// build compiles the unit's suite with -race and the files of o swapped in.
+func (u *Unit) build(ctx context.Context, tmp string, o overlay) (*suite, error) {
 	work, err := os.MkdirTemp(tmp, "build-")
 	if err != nil {
 		return nil, err
@@ -39,8 +38,8 @@ func (u *Unit) build(ctx context.Context, tmp string, overlay map[string]string)
 		timeout: u.Timeout,
 	}
 	args := []string{"test", "-race", "-c", "-o", s.bin}
-	if len(overlay) > 0 {
-		data, err := json.Marshal(map[string]any{"Replace": overlay})
+	if len(o) > 0 {
+		data, err := json.Marshal(map[string]any{"Replace": o})
 		if err != nil {
 			return nil, err
 		}

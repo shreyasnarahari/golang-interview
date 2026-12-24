@@ -27,7 +27,7 @@ capstones/job-queue/
 Run the tests from the repo root:
 
 ```sh
-make capstone C=job-queue                 # your code: PASS, FAIL or TODO per test
+make try U=job-queue                 # your code: PASS, FAIL or TODO per test
 go run ./tools/grade -unit job-queue      # the reference solution
 ```
 
