@@ -1,6 +1,6 @@
 # Debug: sync and atomics
 
-This unit has no broken program of its own. Take [`debug/01`](../../debug/01-job-queue-stops/), the job queue that sometimes stops. Its cause belongs here.
+This unit has no broken program of its own. Take [`debug/01`](../../../debug/01-job-queue-stops/), the job queue that sometimes stops. Its cause belongs here.
 
 ```bash
 make debug U=debug/01

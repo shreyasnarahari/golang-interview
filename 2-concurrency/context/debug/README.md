@@ -1,6 +1,6 @@
 # Debug: context
 
-This unit has no broken program of its own. Take [`debug/10`](../../debug/10-workers-survive/), the worker pool that ignores its cancellation.
+This unit has no broken program of its own. Take [`debug/10`](../../../debug/10-workers-survive/), the worker pool that ignores its cancellation.
 
 ```bash
 make debug U=debug/10

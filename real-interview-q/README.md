@@ -36,7 +36,7 @@ This directory contains company-specific Go interview question banks, architectu
 
 ## 🏗️ System Design Walkthroughs
 
-Go-centric system-design walkthroughs for senior rounds — requirements, architecture, scaling, and the exact Go primitives to name-drop, cross-referenced to the `core-topics/` modules and `capstones/` projects.
+Go-centric system-design walkthroughs for senior rounds — requirements, architecture, scaling, and the exact Go primitives to name-drop, cross-referenced to the units and `capstones/` projects.
 
 | Design Problem | Core Trade-off | Walkthrough |
 |---|---|---|

@@ -77,15 +77,15 @@ Hash each node into ~150 virtual points on a `uint32` ring (sorted slice, binary
 - **Hot keys:** one key can overload one node. Replicate hot keys across nodes with client-side random selection, or cache the hottest entries in-process (L1) with a short TTL.
 - **Cache stampede:** on a hot-key miss, hundreds of goroutines hit the database simultaneously. Use singleflight semantics — one goroutine fetches, the rest wait on the shared result.
 - **Lock contention:** a single mutex serializes all cores; sharded mutexes scale roughly linearly to shard count. `sync.Map` wins only for read-mostly or disjoint-key workloads and gives no room for per-entry TTL bookkeeping — the sharded `map` + `Mutex` is the right default here.
-- **GC pressure:** millions of small entries (map nodes, list elements, `[]byte` values) mean millions of pointers for the GC to scan every cycle. Mitigations: `GOMEMLIMIT` to cap the heap before the OOM killer does, `GOGC` tuning to trade CPU for memory, and slab/arena allocation (pack values into large `[]byte` slabs, store offsets) to cut pointer count. See [core-topics/12](../../core-topics/12-garbage-collection-memory-management/).
+- **GC pressure:** millions of small entries (map nodes, list elements, `[]byte` values) mean millions of pointers for the GC to scan every cycle. Mitigations: `GOMEMLIMIT` to cap the heap before the OOM killer does, `GOGC` tuning to trade CPU for memory, and slab/arena allocation (pack values into large `[]byte` slabs, store offsets) to cut pointer count. See [3-runtime/gc](../../3-runtime/gc/).
 
 ## 7. Go-Specific Deep Dives
 
 - The storage half of this design is [capstones/kv-store](../../capstones/kv-store/): an in-memory map with TTL and a sweeper. It has no memory ceiling and no eviction policy: adding them is this design.
 - **`container/list` mechanics:** be able to write the `Get` (lookup, `MoveToFront`) and `Set` (insert or update, then evict `Back` while over capacity) paths without notes. Doubly-linked lists trade CPU cache locality for O(1) reorder — fine at cache-node scale.
-- **`sync.Map` vs sharded `RWMutex`:** know the two cases `sync.Map` wins (write-once-read-many, disjoint keys) and why eviction metadata disqualifies it — [core-topics/07](../../core-topics/07-concurrency-patterns-sync-package/).
-- **GC and escape analysis:** keep values as `[]byte` and avoid interface-typed values in the hot path; every interface box is a potential allocation — [core-topics/05](../../core-topics/05-pointers-memory-allocation-escape-analysis/).
-- **Prove it:** benchmarks and `pprof` heap profiles to show hit ratio vs memory, and where allocations come from — [core-topics/14](../../core-topics/14-performance-optimization-profiling/).
+- **`sync.Map` vs sharded `RWMutex`:** know the two cases `sync.Map` wins (write-once-read-many, disjoint keys) and why eviction metadata disqualifies it — [2-concurrency/sync-atomics](../../2-concurrency/sync-atomics/).
+- **GC and escape analysis:** keep values as `[]byte` and avoid interface-typed values in the hot path; every interface box is a potential allocation — [3-runtime/allocation](../../3-runtime/allocation/).
+- **Prove it:** benchmarks and `pprof` heap profiles to show hit ratio vs memory, and where allocations come from — [4-engineering/profiling](../../4-engineering/profiling/).
 
 ## What the Interviewer Is Listening For
 

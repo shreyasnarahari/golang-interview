@@ -1,4 +1,5 @@
-// Command mdcheck runs the Go programs embedded in the repository's Markdown.
+// Command mdcheck runs the Go programs embedded in the repository's Markdown, and checks
+// the links between its files.
 //
 //	go run ./tools/mdcheck [directory]
 //
@@ -6,6 +7,9 @@
 // with "package main" and "func main(". Each one must compile, and must finish
 // without an error or a data race within 10 seconds. This shows that a program
 // runs, not that it does what the text around it says.
+//
+// A relative link must name a file or directory that exists. Links to other sites are not
+// checked, because that would make the result depend on the network.
 //
 // Fragments, such as single declarations, cannot be checked. They are counted
 // per file, so that it stays visible how much is unchecked. The directory plan/
@@ -21,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -52,14 +57,14 @@ type program struct {
 // program fails, a file cannot be read, or there is nothing to check.
 func check(ctx context.Context, w io.Writer, root string) error {
 	var programs []*program
-	var fragments []string
+	var fragments, broken []string
 	skipped := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
-			if path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "plan") {
+			if path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "plan" || d.Name() == "testdata") {
 				return filepath.SkipDir
 			}
 			return nil
@@ -74,6 +79,11 @@ func check(ctx context.Context, w io.Writer, root string) error {
 		name, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
+		}
+		for _, target := range links(string(data)) {
+			if _, err := os.Stat(filepath.Join(filepath.Dir(path), filepath.FromSlash(target))); err != nil {
+				broken = append(broken, fmt.Sprintf("FAIL %s: the link to %s leads nowhere", name, target))
+			}
 		}
 		blocks, err := goBlocks(string(data))
 		if err != nil {
@@ -115,6 +125,9 @@ func check(ctx context.Context, w io.Writer, root string) error {
 	for _, line := range fragments {
 		fmt.Fprintln(w, line)
 	}
+	for _, line := range broken {
+		fmt.Fprintln(w, line)
+	}
 	failed := 0
 	for _, p := range programs {
 		if p.err != nil {
@@ -122,11 +135,41 @@ func check(ctx context.Context, w io.Writer, root string) error {
 			fmt.Fprintf(w, "FAIL %s:%d: %v\n", p.file, p.line, p.err)
 		}
 	}
-	fmt.Fprintf(w, "mdcheck: %d programs run, %d failed, %d fragments skipped\n", len(programs), failed, skipped)
-	if failed > 0 {
-		return fmt.Errorf("%d programs failed", failed)
+	fmt.Fprintf(w, "mdcheck: %d programs run, %d failed, %d fragments skipped, %d broken links\n", len(programs), failed, skipped, len(broken))
+	if failed+len(broken) > 0 {
+		return fmt.Errorf("%d programs failed, %d links are broken", failed, len(broken))
 	}
 	return nil
+}
+
+var link = regexp.MustCompile(`\]\(([^)\s]+)\)`)
+
+// links returns the targets of the relative links in a Markdown document, without their
+// fragments. Code is left out, because Go has the same syntax for a conversion.
+func links(doc string) []string {
+	var targets []string
+	code := false
+	for line := range strings.Lines(doc) {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			code = !code
+			continue
+		}
+		if code {
+			continue
+		}
+		for i, part := range strings.Split(line, "`") {
+			if i%2 == 1 {
+				line = strings.Replace(line, "`"+part+"`", "code", 1)
+			}
+		}
+		for _, m := range link.FindAllStringSubmatch(line, -1) {
+			target, _, _ := strings.Cut(m[1], "#")
+			if target != "" && !strings.Contains(target, ":") {
+				targets = append(targets, target)
+			}
+		}
+	}
+	return targets
 }
 
 type block struct {

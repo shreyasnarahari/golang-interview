@@ -3,6 +3,9 @@
 // changes an implementation detail, a test here fails, and the comment on it says
 // which text to correct.
 //
+// A path such as 06/hard.md means real-interview-q/recall/06-*/hard.md. The others are
+// complete.
+//
 // Some claims are about what the compiler does, so their tests compile a small
 // program. The tests assume that they are built without -race, which changes how
 // much is allocated.
@@ -280,7 +283,7 @@ func TestEmbeddedStructSatisfiesInterfaces(t *testing.T) {
 	}
 }
 
-// 04/hard.md, 10/README.md, 10/hard.md, 10/real-interview-q-a.md: instantiations
+// 04/hard.md, 10/hard.md, 10/real-interview-q-a.md: instantiations
 // share code when the underlying types are identical, or when both are pointers.
 // Equal size and layout are not enough.
 func TestInstantiationsShareCodeByUnderlyingType(t *testing.T) {
@@ -329,7 +332,7 @@ func declared128K() byte { var a [128 << 10]byte; return a[variableMake(9)] }
 //go:noinline
 func declaredOver128K() byte { var a [128<<10 + 1]byte; return a[variableMake(9)] }
 
-// 05/medium.md, 05/hard.md, 05/lab: the stack limit is 32 bytes for a make with
+// 05/medium.md, 05/hard.md, 3-runtime/allocation/NOTES.md: the stack limit is 32 bytes for a make with
 // a variable size, 64 KiB for one with a constant size and for other implicit
 // variables, and 128 KiB for declared variables.
 func TestStackAllocationLimits(t *testing.T) {
@@ -422,7 +425,7 @@ func TestOnceFuncPanicsAgainAndNeverRetries(t *testing.T) {
 	once.Do(func() { t.Error("Once.Do retried after a panic") })
 }
 
-// 10/README.md, 10/hard.md, 10/real-interview-q-a.md: Go 1.27 added methods with
+// 10/hard.md, 10/real-interview-q-a.md: Go 1.27 added methods with
 // their own type parameters. Interface methods still cannot have any.
 func TestGenericMethods(t *testing.T) {
 	bin, _ := mustCompile(t, `package main
@@ -463,7 +466,7 @@ func main() { println(Equal(1, 1)) }
 `, "incomparable types")
 }
 
-// 12/README.md, 12/easy.md, 12/hard.md: since Go 1.18 the heap goal is
+// 12/easy.md, 12/hard.md: since Go 1.18 the heap goal is
 // live + (live + GC roots) * GOGC/100, and the roots include goroutine stacks.
 func TestHeapGoalIncludesRoots(t *testing.T) {
 	defer debug.SetGCPercent(debug.SetGCPercent(100))
@@ -584,7 +587,7 @@ func waitSelect() {
 //go:noinline
 func waitSleep() { time.Sleep(20 * time.Millisecond) }
 
-// 14/README.md, 14/medium.md: the block profile covers all channel operations,
+// 14/medium.md: the block profile covers all channel operations,
 // buffered or not, and select. It does not cover time.Sleep.
 func TestBlockProfileCoversChannelsButNotSleep(t *testing.T) {
 	runtime.SetBlockProfileRate(1)

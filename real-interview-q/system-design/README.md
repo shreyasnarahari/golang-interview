@@ -1,6 +1,6 @@
 # System Design Walkthroughs (Go Track)
 
-Three Go-centric system-design walkthroughs for senior backend/infrastructure interviews. Each covers: requirements, API sketch, architecture, data model, scaling, and the exact Go primitives an interviewer is listening for — cross-referenced to the `core-topics/` modules that teach those foundations.
+Three Go-centric system-design walkthroughs for senior backend/infrastructure interviews. Each covers: requirements, API sketch, architecture, data model, scaling, and the exact Go primitives an interviewer is listening for — cross-referenced to the units that teach those foundations.
 
 ## How to Use These in an Interview
 

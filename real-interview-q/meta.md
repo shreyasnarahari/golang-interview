@@ -81,4 +81,4 @@ func main() {
 - Every type has an alignment requirement (`unsafe.Alignof`): a field's offset must be a multiple of its alignment, and the struct's total size is padded to a multiple of its largest field's alignment.
 - **Rule of thumb**: order fields from largest to smallest (or group same-sized fields) to minimize padding.
 - Verify empirically with `unsafe.Sizeof`, `unsafe.Offsetof`, and `unsafe.Alignof` — never guess.
-- This matters at scale: in a slice of millions of structs, 25% size reduction means 25% less memory traffic and better cache utilization (see `core-topics/14-performance-optimization-profiling/`).
+- This matters at scale: in a slice of millions of structs, 25% size reduction means 25% less memory traffic and better cache utilization (see the unit [allocation](../3-runtime/allocation/)).

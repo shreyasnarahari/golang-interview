@@ -41,10 +41,25 @@ func TestGoodProgramsAndFragments(t *testing.T) {
 	if err != nil {
 		t.Errorf("check: %v", err)
 	}
-	for _, want := range []string{"   1  a.md\n", "   1  " + filepath.Join("dir", "b.md") + "\n", "1 programs run, 0 failed, 2 fragments skipped"} {
+	for _, want := range []string{"   1  a.md\n", "   1  " + filepath.Join("dir", "b.md") + "\n", "1 programs run, 0 failed, 2 fragments skipped, 0 broken links"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
+	}
+}
+
+func TestLinks(t *testing.T) {
+	program := goProgram("func main() {}")
+	out, err := checkDocs(t, map[string]string{
+		"a.md":     program + "[b](dir/b.md#part), [dir](dir/), [`c`](dir/b.md), [web](https://example.com/x), [here](#top), `f[T](x)`\n" + fence + "\nm[k](v)\n" + fence + "\n",
+		"dir/b.md": "[up](../a.md)\n",
+	})
+	if err != nil {
+		t.Errorf("good links: %v\n%s", err, out)
+	}
+	out, err = checkDocs(t, map[string]string{"a.md": program + "[x](gone.md) and [`y`](dir/gone/)\n"})
+	if err == nil || !strings.Contains(out, "FAIL a.md: the link to gone.md leads nowhere") || !strings.Contains(out, "the link to dir/gone/ leads") {
+		t.Errorf("broken links: %v\n%s", err, out)
 	}
 }
 
