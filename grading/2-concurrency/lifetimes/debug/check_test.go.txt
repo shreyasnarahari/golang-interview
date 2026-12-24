@@ -1,0 +1,83 @@
+package pipeline
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+func lines(n int, bad ...int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = strconv.Itoa(i)
+	}
+	for _, i := range bad {
+		out[i] = "bad"
+	}
+	return out
+}
+
+func slowly(calls *atomic.Int32) func(string) (int, error) {
+	return func(s string) (int, error) {
+		calls.Add(1)
+		time.Sleep(time.Second)
+		return strconv.Atoi(s)
+	}
+}
+
+func TestSumOfGoodLines(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		start := time.Now()
+		got, err := Sum(t.Context(), lines(100), 10, slowly(&calls))
+		if got != 4950 || err != nil {
+			t.Errorf("Sum = %d, %v; want 4950, nil", got, err)
+		}
+		if d := time.Since(start); d != 10*time.Second {
+			t.Errorf("took %v; 10 workers need 10s for 100 lines of 1s each", d)
+		}
+	})
+}
+
+func TestNothingIsLeftAfterABadLine(t *testing.T) {
+	for _, bad := range []int{0, 5, 99} {
+		synctest.Test(t, func(t *testing.T) {
+			_, err := Sum(t.Context(), lines(100, bad), 4, strconv.Atoi)
+			if !errors.Is(err, strconv.ErrSyntax) || !strings.Contains(err.Error(), "line "+strconv.Itoa(bad+1)+":") {
+				t.Errorf("error = %v; want a syntax error on line %d", err, bad+1)
+			}
+		})
+	}
+}
+
+func TestReturnsEarly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		if _, err := Sum(t.Context(), lines(1000, 0), 4, slowly(&calls)); err == nil {
+			t.Error("a bad line was accepted")
+		}
+		if n := calls.Load(); n > 12 {
+			t.Errorf("parsed %d lines although the first one was bad", n)
+		}
+	})
+}
+
+func TestNothingIsLeftAfterCancellation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cause := errors.New("client went away")
+		ctx, cancel := context.WithCancelCause(t.Context())
+		time.AfterFunc(2500*time.Millisecond, func() { cancel(cause) })
+		var calls atomic.Int32
+		if _, err := Sum(ctx, lines(1000), 4, slowly(&calls)); !errors.Is(err, cause) {
+			t.Errorf("error = %v; want %v", err, cause)
+		}
+		if n := calls.Load(); n > 16 {
+			t.Errorf("parsed %d lines although the caller had gone", n)
+		}
+	})
+}

@@ -1,0 +1,61 @@
+{
+  "replace": {
+    "group.go": "../solution/build/group.go"
+  },
+  "count": 3,
+  "mutants": [
+    {
+      "name": "returns-early",
+      "source": "returns_early.go.txt",
+      "why": "Wait returns on the first error, while others are running"
+    },
+    {
+      "name": "last-error-wins",
+      "old": "\tif g.err == nil {\n\t\tg.err = err",
+      "new": "\tg.err = err\n\t{",
+      "why": "a later error replaces the first one"
+    },
+    {
+      "name": "no-cancel",
+      "old": "\t\tif g.cancel != nil {\n\t\t\tg.cancel(err)\n\t\t}\n",
+      "new": "",
+      "why": "an error does not end the context"
+    },
+    {
+      "name": "limit-off-by-one",
+      "old": "make(chan struct{}, n)",
+      "new": "make(chan struct{}, n+1)",
+      "why": "one function too many may run"
+    },
+    {
+      "name": "panic-swallowed",
+      "old": "\tif g.panicked {\n\t\tpanic(g.value)\n\t}\n",
+      "new": "",
+      "why": "Wait returns as if nothing had happened"
+    },
+    {
+      "name": "panic-crashes",
+      "old": "if v := recover(); v != nil {",
+      "new": "if v := any(nil); v != nil {",
+      "why": "a panic is not recovered"
+    },
+    {
+      "name": "panic-is-wrapped",
+      "old": "panic(g.value)",
+      "new": "panic(fmt.Sprintf(\"group: %v\", g.value))",
+      "why": "Wait panics with a different value"
+    },
+    {
+      "name": "error-keeps-its-slot",
+      "old": "\t\tdefer func() {\n\t\t\tif g.slots != nil {\n\t\t\t\t<-g.slots\n\t\t\t}\n\t\t}()\n\t\tdefer func() {\n\t\t\tif v := recover(); v != nil {\n\t\t\t\tg.fail(fmt.Errorf(\"panic: %v\", v), true, v)\n\t\t\t}\n\t\t}()\n\t\tif err := f(); err != nil {\n\t\t\tg.fail(err, false, nil)\n\t\t}\n",
+      "new": "\t\tdefer func() {\n\t\t\tif v := recover(); v != nil {\n\t\t\t\tg.fail(fmt.Errorf(\"panic: %v\", v), true, v)\n\t\t\t}\n\t\t}()\n\t\tif err := f(); err != nil {\n\t\t\tg.fail(err, false, nil)\n\t\t\treturn\n\t\t}\n\t\tif g.slots != nil {\n\t\t\t<-g.slots\n\t\t}\n",
+      "why": "the slot is lost if the function fails"
+    },
+    {
+      "name": "context-survives-wait",
+      "old": "\t\tg.cancel(nil) // releases the context; has no effect after an error\n",
+      "new": "\t\t_ = g.cancel\n",
+      "why": "the context is never released"
+    }
+  ]
+}

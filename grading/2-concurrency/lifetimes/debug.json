@@ -1,0 +1,27 @@
+{
+  "replace": {
+    "pipeline.go": "../solution/debug/pipeline.go"
+  },
+  "count": 3,
+  "fix": {
+    "original": {
+      "pipeline.go": "pipeline.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "../solution/debug/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "only-the-workers",
+      "old": "\t\t\tselect {\n\t\t\tcase todo <- i:\n\t\t\tcase <-ctx.Done():\n\t\t\t\treturn\n\t\t\t}\n",
+      "new": "\t\t\ttodo <- i\n",
+      "why": "the producer still blocks for ever"
+    },
+    {
+      "name": "parses-the-rest",
+      "old": "\tdefer cancel()  // runs first: tells them to end\n\n\ttodo := make(chan int)",
+      "new": "\t_ = cancel\n\n\ttodo := make(chan int, len(lines))",
+      "why": "large buffers stop the leak, but the work goes on"
+    }
+  ]
+}

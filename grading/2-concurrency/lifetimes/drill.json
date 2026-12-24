@@ -1,0 +1,62 @@
+{
+  "replace": {
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "count": 3,
+  "mutants": [
+    {
+      "name": "stop-only-signals",
+      "old": "\t\tonce.Do(func() { close(quit) })\n\t\t<-done",
+      "new": "\t\tonce.Do(func() { close(quit) })",
+      "why": "stop returns while f may still be running"
+    },
+    {
+      "name": "stop-twice-panics",
+      "old": "\t\tonce.Do(func() { close(quit) })",
+      "new": "\t\tonce = sync.Once{}\n\t\tonce.Do(func() { close(quit) })",
+      "why": "a second stop closes the channel again"
+    },
+    {
+      "name": "ticker-loop-never-ends",
+      "old": "\t\t\tcase <-quit:\n\t\t\t\treturn\n\t\t\tcase <-ticker.C:",
+      "new": "\t\t\tcase <-ticker.C:",
+      "why": "the goroutine ignores stop"
+    },
+    {
+      "name": "first-strands-senders",
+      "old": "make(chan result, len(fs))",
+      "new": "make(chan result)",
+      "why": "late results have no room, so their goroutines block for ever"
+    },
+    {
+      "name": "first-does-not-cancel",
+      "old": "\tdefer cancel()\n\ttype result",
+      "new": "\t_ = cancel\n\ttype result",
+      "why": "the other functions are never told to stop"
+    },
+    {
+      "name": "first-error-wins",
+      "old": "\t\t\terrs = append(errs, r.err)\n",
+      "new": "\t\t\treturn zero, r.err\n",
+      "why": "an early error ends the race"
+    },
+    {
+      "name": "first-ignores-caller",
+      "old": "\t\tcase <-ctx.Done():\n\t\t\treturn zero, context.Cause(ctx)\n",
+      "new": "",
+      "why": "waits for the functions although the caller has gone"
+    },
+    {
+      "name": "await-forgets-goexit",
+      "old": "\terr := ErrExited // stays if nothing below runs to its end\n",
+      "new": "\tvar err error\n",
+      "why": "Goexit looks like success"
+    },
+    {
+      "name": "await-formats-the-panic",
+      "old": "&PanicError{Value: v,",
+      "new": "&PanicError{Value: fmt.Sprint(v),",
+      "why": "the panic value becomes a string"
+    }
+  ]
+}
