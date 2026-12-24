@@ -11,7 +11,7 @@ Go ships with world-class profiling instrumentation built directly into the stan
 - **CPU Profile**: Samples stack traces every 10ms to identify CPU hot paths.
 - **Heap Profile**: Samples active memory allocations to detect memory leaks and high allocation rates.
 - **Goroutine Profile**: Captures stack traces of all live goroutines (essential for identifying goroutine leaks and deadlocks).
-- **Block Profile**: Measures time goroutines spend waiting on unbuffered channels and mutexes.
+- **Block Profile**: Measures time goroutines spend blocked on channel operations (buffered or not), `select`, mutexes, `WaitGroup` and `Cond`. It does not include `time.Sleep`. **[implementation, Go 1.27]**
 - **Mutex Profile**: Measures lock contention on `sync.Mutex` and `sync.RWMutex`.
 
 ```bash
@@ -25,18 +25,19 @@ go tool pprof -alloc_space heap.pprof
 ### 2. Benchmarking in Go (`testing.B`)
 - Write benchmarks using `BenchmarkXxx(b *testing.B)`.
 - Use `b.ReportAllocs()` to track byte and number of heap allocations per iteration.
-- Always reset timer `b.ResetTimer()` after setup operations!
+- Loop with `for b.Loop()` (Go 1.24). It times only the loop, so setup before it does not count and `b.ResetTimer()` is not needed. It also keeps the compiler from optimizing the loop body away.
 
 ```go
 func BenchmarkProcess(b *testing.B) {
     data := prepareData()
-    b.ResetTimer()
     b.ReportAllocs()
-    for i := 0; i < b.N; i++ {
+    for b.Loop() {
         Process(data)
     }
 }
 ```
+
+Older code has `b.ResetTimer()` followed by `for i := 0; i < b.N; i++`. The framework calls such a function several times with a growing `b.N`, setup included.
 
 ### 3. Allocation Recycling with `sync.Pool`
 Thread-safe cache managed by Go runtime GC. Reduces allocation churn in high-throughput servers.
@@ -98,9 +99,9 @@ go build -pgo=off ./cmd/server
 
 What the profile guides:
 - **Hot-path inlining**: functions the profile marks as hot are inlined even when they exceed the default cost budget, cutting call overhead where it actually matters.
-- **Devirtualization**: hot interface calls are rewritten into a type check against the dominant concrete type plus a direct call, which can then be inlined further.
+- **Devirtualization**: (since Go 1.21) hot interface calls are rewritten into a type check against the dominant concrete type plus a direct call, which can then be inlined further.
 
-The Go team measures roughly 2–7% CPU improvement across representative workloads. The profile must reflect real traffic — a stale or unrepresentative profile simply yields little gain (it never miscompiles).
+The Go 1.22 release notes report 2–14% improvement for representative programs. **[documented]** The profile must reflect real traffic — a stale or unrepresentative profile simply yields little gain (it never miscompiles).
 
 ### 6. Lockless Concurrency: `sync/atomic` vs `sync.Mutex`
 
@@ -115,6 +116,6 @@ Rule of thumb: if the critical section is "update one word" (a counter, a flag, 
 ---
 
 ## ⚠️ Common Gotchas
-1. **`b.N` Misuse**: Never hardcode loop bounds inside benchmarks! Always run `for i := 0; i < b.N; i++` so Go benchmark runner can dynamically scale `b.N` until execution time stabilizes.
+1. **Loop Misuse**: Never hardcode loop bounds inside benchmarks! Use `for b.Loop()`. In older code, `for i := 0; i < b.N; i++` has the same purpose: the framework chooses how many iterations it needs for a stable result.
 2. **Exposing `/debug/pprof/` Publicly**: The endpoints leak goroutine stacks and heap contents and enable CPU-profile DoS. Bind them to an internal/admin listener, never a public port.
 3. **Profiling an Idle Server**: CPU profiles are statistical samples of whatever is running — under no load they show GC and background noise. Generate representative traffic before capturing (and before training a PGO profile).

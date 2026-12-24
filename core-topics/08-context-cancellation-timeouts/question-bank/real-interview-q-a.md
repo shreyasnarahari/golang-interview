@@ -3,7 +3,7 @@
 ### Q: (Asked at a high-throughput payments company) "Why do you insist that `cancel()` always be called after `context.WithTimeout`, even on success paths?"
 **Frequency**: often
 **Why interviewers ask**: Skipped cancels are a real memory-leak pattern they have debugged in production under load.
-**Answer**: `WithTimeout` allocates a `timerCtx` holding a `time.Timer` and registers the child in the parent's `children` map. If `cancel()` is never called: (1) the timer lives in the runtime's timer heap until it fires — at millions of requests with long timeouts that is real memory and timer-wheel churn; (2) the child stays linked in the parent's map, so a long-lived parent accumulates dead children. Calling `cancel()` stops the timer immediately and removes the child from the parent. The idiom is:
+**Answer**: `WithTimeout` allocates a `timerCtx` holding a `time.Timer` and registers the child in the parent's `children` map. If `cancel()` is never called: (1) the timer lives in the runtime's timer heap until it fires — at millions of requests with long timeouts that is real memory, and work to keep the heap ordered **[implementation, Go 1.27]**; (2) the child stays linked in the parent's map, so a long-lived parent accumulates dead children. Calling `cancel()` stops the timer immediately and removes the child from the parent. The idiom is:
 ```go
 ctx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
 defer cancel()

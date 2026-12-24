@@ -14,7 +14,7 @@ s := b.String() // zero-copy view of the accumulated buffer
 ```
 
 Note the compiler does optimize one special case: a single expression like `a + b + c` allocates only once.
-**Follow-ups**: Why is `Builder.String()` zero-copy while `bytes.Buffer.String()` historically copied? Does the answer change if the parts are known up front? (Yes — `strings.Join` precomputes the total length and allocates once.)
+**Follow-ups**: Why is `Builder.String()` zero-copy while `bytes.Buffer.String()` copies? (A `Buffer` can be written to and truncated afterwards, so it cannot share its bytes with a string. **[implementation, Go 1.27]**) Does the answer change if the parts are known up front? (Yes — `strings.Join` precomputes the total length and allocates once.)
 
 ### Q: What do `len("你好")` and `utf8.RuneCountInString("你好")` return, and why do they differ?
 **Frequency**: sometimes

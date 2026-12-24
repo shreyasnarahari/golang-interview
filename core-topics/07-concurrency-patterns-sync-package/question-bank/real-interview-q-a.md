@@ -43,4 +43,4 @@ Key decisions to narrate:
 4. **First-error semantics**: on error, record it once (`sync.Once` or `errgroup` from `golang.org/x/sync`), cancel the context so all workers and the producer stop, and let `results` still be drained/closed so nothing leaks.
 5. **Backpressure**: channel buffer sizes and worker count are the knobs; an unbuffered `results` channel naturally throttles workers to consumer speed.
 Trade-offs worth mentioning: errgroup does exactly this but hides the mechanics — in an interview, write it by hand first, then say you'd ship errgroup.
-**Follow-ups**: How do you propagate the *first* error while letting in-flight work finish? How would you add per-job timeouts without spawning a timer per job (hint: `time.AfterFunc`, Go 1.21+)? 
+**Follow-ups**: How do you propagate the *first* error while letting in-flight work finish? How would you add per-job timeouts, and what does each one cost? (`context.WithTimeout` and `time.AfterFunc` both create one timer per job, which is cheap: no goroutine runs until the timer fires. `context.AfterFunc`, new in Go 1.21, runs a function when a context ends. It is not a timer.) 

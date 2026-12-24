@@ -1,22 +1,19 @@
 # Topic 14 Medium Questions
 
-### Q: Why should `b.ResetTimer()` be called in Go benchmarks?
+### Q: How do you keep setup and compiler optimizations from spoiling a Go benchmark?
 **Frequency**: often
 **Why interviewers ask**: Benchmark hygiene mistakes produce misleading numbers, and interviewers want to know you can produce trustworthy measurements.
-**Answer**: To discard setup time (reading fixtures, building mock datasets) so measured time reflects only the code under test. Related: `b.StopTimer()`/`b.StartTimer()` to exclude per-iteration setup, and `b.ReportAllocs()` (or `-benchmem`) to include B/op and allocs/op. Also note the `b.N` loop should not hoist work the compiler can eliminate — assign results to package-level sinks to defeat dead-code elimination:
+**Answer**: Use `for b.Loop()` (Go 1.24). **[documented]** It measures only the loop, so setup before it (reading fixtures, building mock datasets) does not count, and it keeps the arguments and results of calls in the loop body alive, so the compiler cannot remove the work:
 ```go
-var result int
-
 func BenchmarkWork(b *testing.B) {
-	b.ResetTimer()
-	var r int
-	for i := 0; i < b.N; i++ {
-		r = Work()
+	data := loadFixture()
+	for b.Loop() {
+		Work(data)
 	}
-	result = r
 }
 ```
-**Follow-ups**: What happens if you forget `ResetTimer` after expensive setup? How can the compiler invalidate a microbenchmark?
+Older benchmarks loop with `for i := 0; i < b.N; i++`. They need `b.ResetTimer()` after the setup, and must store the result in a package-level variable to defeat dead-code elimination. Related: `b.StopTimer()`/`b.StartTimer()` to exclude work inside the loop, and `b.ReportAllocs()` (or `-benchmem`) to include B/op and allocs/op.
+**Follow-ups**: What happens in a `b.N` benchmark if you forget `ResetTimer` after expensive setup? How can the compiler invalidate a microbenchmark?
 
 ### Q: How does `sync.Pool` work, and why can an object you `Put` disappear?
 **Frequency**: often
@@ -52,5 +49,5 @@ benchstat old.txt new.txt
 runtime.SetMutexProfileFraction(rate) // rate>0: ~1/rate of contention events sampled
 runtime.SetBlockProfileRate(rate)     // rate in ns: blocking events longer than rate sampled (1 = all)
 ```
-Then fetch `/debug/pprof/mutex` and `/debug/pprof/block`. The **mutex profile** shows where goroutines contend on locks (`sync.Mutex.Unlock` stacks with accumulated delay); the **block profile** shows time spent waiting on channel ops, `select`, `time.Sleep`, etc. Typical use: high tail latency with low CPU utilization → check goroutine dump, then mutex/block profiles for the contended lock.
+Then fetch `/debug/pprof/mutex` and `/debug/pprof/block`. The **mutex profile** shows where goroutines contend on locks (`sync.Mutex.Unlock` stacks with accumulated delay); the **block profile** shows time spent blocked on channel operations, `select`, mutexes and `WaitGroup`. Time in `time.Sleep` is not in it. **[implementation, Go 1.27]** Typical use: high tail latency with low CPU utilization → check goroutine dump, then mutex/block profiles for the contended lock.
 **Follow-ups**: Why are these sampled rather than recorded unconditionally? How do you distinguish lock contention from channel blocking in the profiles?

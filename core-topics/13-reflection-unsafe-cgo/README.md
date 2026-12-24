@@ -25,7 +25,7 @@ Allows bypassing Go's type safety and memory safety guarantees:
 
 ### 3. CGO Mechanics & Overhead
 - `import "C"` allows calling C code directly from Go.
-- **Performance Overhead**: CGO calls require stack switching between Go contiguous stack and OS thread C stack, context switching costs (~100–200 ns vs ~1–2 ns for pure Go call).
+- **Performance Overhead**: CGO calls require stack switching between Go contiguous stack and OS thread C stack, and bookkeeping for the scheduler. A call that does nothing measured 35–50 ns with Go 1.27 on amd64, against 1–2 ns for a Go call that is not inlined. Go 1.26 cut the overhead by about 30%.
 
 ---
 

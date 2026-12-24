@@ -9,7 +9,7 @@
 ### Q: What does a slice actually consist of under the hood?
 **Frequency**: often
 **Why interviewers ask**: The slice header explains almost every "surprising" slice behavior — aliasing, append copies, and cheap slicing.
-**Answer**: A slice is a 3-word descriptor (24 bytes on 64-bit): a pointer to the backing array (`Data`), the length (`Len`), and the capacity (`Cap`). Slicing (`s[1:3]`) just builds a new header pointing into the same array — O(1), no copy. Two slices can share a backing array, which is why appending through one can be invisible to the other. Note `reflect.SliceHeader` is deprecated; use `unsafe.SliceData`, `unsafe.Len`/`Cap`-style APIs if you ever need the parts.
+**Answer**: A slice is a 3-word descriptor (24 bytes on 64-bit): a pointer to the backing array (`Data`), the length (`Len`), and the capacity (`Cap`). Slicing (`s[1:3]`) just builds a new header pointing into the same array — O(1), no copy. Two slices can share a backing array, which is why appending through one can be invisible to the other. Note `reflect.SliceHeader` is deprecated; use `unsafe.SliceData`, `len` and `cap` if you ever need the parts.
 **Follow-ups**: If slicing is O(1), why can holding a small sub-slice of a huge slice be a memory leak? How does passing a slice to a function differ from passing an array?
 
 ### Q: What is the difference between `len` and `cap` of a slice?

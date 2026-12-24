@@ -9,7 +9,7 @@ Concurrency is Go's flagship feature based on Hoare's **CSP (Communicating Seque
 
 ### 1. Goroutines vs OS Threads
 - **OS Threads**: Managed by OS kernel, fixed 1 MB to 8 MB stack size, expensive context switches (~1–2 µs).
-- **Goroutines**: Managed by Go runtime in user-space, dynamic stack starting at **2 KB**, lightweight context switches (~10–100 ns). Millions can run concurrently.
+- **Goroutines**: Managed by Go runtime in user-space, dynamic stack starting at **2 KB** or more: since Go 1.19 the starting size adapts to the average stack in use **[implementation, Go 1.27]**, lightweight context switches (~10–100 ns). Millions can run concurrently.
 
 ### 2. Channels: Unbuffered vs Buffered
 - **Unbuffered Channel (`make(chan T)`)**: Synchronous handoff. Sender blocks until receiver receives, receiver blocks until sender sends.

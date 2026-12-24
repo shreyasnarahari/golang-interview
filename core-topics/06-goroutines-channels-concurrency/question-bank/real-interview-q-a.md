@@ -31,4 +31,4 @@ defer cancel() // guarantee the exit path
 go flushUntil(ctx.Done(), m)
 ```
 or share one flusher across requests (a singleton with its own `stop chan struct{}`). Guard against regressions with `go.uber.org/goleak` in integration tests and an alert on goroutine count slope in production. Note `go test -race` cannot catch this — leaks are not data races.
-**Follow-ups**: Why is `time.Tick` in long-lived services a milder version of the same bug? How would you set the goleak threshold given pre-existing runtime goroutines?
+**Follow-ups**: Why was `time.Tick` a milder version of the same bug before Go 1.23, and why is it none today? (The garbage collector now frees unreferenced tickers. **[documented]**) How would you set the goleak threshold given pre-existing runtime goroutines?

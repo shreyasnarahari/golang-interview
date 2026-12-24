@@ -3,7 +3,7 @@
 ### Q: Explain open-coded defers introduced in Go 1.14.
 **Frequency**: rare-senior
 **Why interviewers ask**: It gauges runtime-level understanding of why defer is no longer a performance bogeyman.
-**Answer**: For functions whose `defer` statements are **not inside loops** (and number at most 8), the compiler eliminates `_defer` struct allocations by emitting the deferred calls inline at each return point, with a bitmask tracking which defers are active. Defers inside loops still go through the runtime (their records are stack-allocated since Go 1.13). Combined with 1.13's stack-allocated defer records, this cut typical defer overhead from roughly 35ns (pre-1.13 heap-allocated path) to about 1ns — which is why modern Go style guides say defer is fine even in hot paths, as long as it is not in a loop.
+**Answer**: For functions whose `defer` statements are **not inside loops** (and number at most 8), the compiler eliminates `_defer` struct allocations by emitting the deferred calls inline at each return point, with a bitmask tracking which defers are active. A defer inside a loop still goes through the runtime and allocates its record on the heap (`runtime.deferproc`), because the number of records is not known at compile time. **[implementation, Go 1.27]** Go 1.13 had already moved the records of other defers to the stack, for about 35ns per defer. Open-coding cut that to about 1ns — which is why modern Go style guides say defer is fine even in hot paths, as long as it is not in a loop.
 **Follow-ups**: Why can't defers inside loops be open-coded, and what goes wrong if you `defer rows.Close()` in a loop?
 
 ### Q: What changed about `panic(nil)` in Go 1.21, and why?

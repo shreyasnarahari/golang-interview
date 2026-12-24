@@ -21,8 +21,8 @@ func mk() *Point {
 ### Q: Does `make([]byte, n)` with a non-constant `n` always allocate on the heap?
 **Frequency**: sometimes
 **Why interviewers ask**: It probes whether your mental model is current — older Go always heap-allocated such slices, modern Go does not.
-**Answer**: Not since Go 1.20. The compiler can stack-allocate a variable-size slice's backing array when the slice does not escape: it emits code that stack-allocates when the size is small enough and falls back to the heap at run time when it is not. You can see `make([]byte, n) does not escape` in `-gcflags="-m"` output. The escape decision still dominates — if the slice is returned or stored somewhere long-lived, it goes to the heap regardless of size.
-**Follow-ups**: What is the compile-time-size cutoff above which even a local array always escapes? How would you prove the stack allocation happens?
+**Answer**: Not since Go 1.25. If the slice does not escape, the compiler reserves 32 bytes in the frame and checks the size at run time: up to 32 bytes the backing array is on the stack, and beyond that it comes from the heap. **[implementation, Go 1.27]** You can see `make([]byte, n) does not escape` in `-gcflags="-m"` output. The escape decision still dominates — if the slice is returned or stored somewhere long-lived, it goes to the heap regardless of size.
+**Follow-ups**: What are the cutoffs for a `make` with a constant size (64 KiB) and for a declared array (128 KiB)? How would you prove the stack allocation happens?
 
 ### Q: When can passing a struct by pointer be *slower* than passing it by value?
 **Frequency**: sometimes

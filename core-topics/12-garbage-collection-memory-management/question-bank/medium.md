@@ -5,7 +5,7 @@
 **Why interviewers ask**: Candidates who claim "Go GC has no pauses" reveal they have never measured tail latency.
 **Answer**: Each GC cycle has **two** brief STW phases:
 1. **Sweep termination / mark setup**: finishes the previous sweep, enables the write barrier, and marks all goroutine stacks as needing scan.
-2. **Mark termination**: re-scans anything still dirty, disables the write barrier, and computes the next heap goal.
+2. **Mark termination**: confirms that no marking work is left, disables the write barrier, flushes per-P caches, and computes the next heap goal. It has not re-scanned stacks since Go 1.8. **[implementation, Go 1.27]**
 
 Each pause is typically tens to a few hundred microseconds (the runtime targets sub-millisecond), dominated by the number of goroutines and Ps, not heap size. Everything between them — the bulk of marking and all sweeping — runs concurrently.
 **Follow-ups**: What can make these pauses long in practice? (Huge goroutine counts, goroutines stuck in tight loops without preemption points delaying the stop.) How would you observe them (`runtime.MemStats.PauseNs`, `GODEBUG=gctrace=1`, execution traces)?

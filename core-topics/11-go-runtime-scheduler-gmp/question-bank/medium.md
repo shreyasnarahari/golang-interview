@@ -9,7 +9,7 @@
 ### Q: What happens when a goroutine makes a blocking syscall?
 **Frequency**: often
 **Why interviewers ask**: The syscall handoff is the core of how Go keeps parallelism high despite blocking C libraries and file I/O.
-**Answer**: On entry to a potentially blocking syscall, the goroutine's M is dissociated from its P (`entersyscall`). If the syscall blocks, `sysmon` notices (after ~10 µs) and *retakes* the P, handing it to another M (spinning or newly spawned) so the P's remaining goroutines keep running. When the syscall returns, the original M tries to reacquire a P; if none is free, the goroutine is parked on the global run queue and the M goes to sleep. Note: network I/O usually doesn't hit this path at all — it uses the non-blocking netpoller instead.
+**Answer**: On entry to a potentially blocking syscall, the goroutine's M is dissociated from its P (`entersyscall`). If the syscall blocks, `sysmon` notices (after at least 20 µs **[implementation, Go 1.27]**) and *retakes* the P, handing it to another M (spinning or newly spawned) so the P's remaining goroutines keep running. When the syscall returns, the original M tries to reacquire a P; if none is free, the goroutine is parked on the global run queue and the M goes to sleep. Note: network I/O usually doesn't hit this path at all — it uses the non-blocking netpoller instead.
 **Follow-ups**: Why does heavy cgo/disk I/O inflate the OS thread count? What is the netpoller and which file descriptors does it cover?
 
 ### Q: In what order does a P look for work when it becomes idle?

@@ -3,7 +3,7 @@
 ### Q: (Asked at a cloud infra company) "Can a `recover()` in a parent goroutine catch a panic from a spawned child goroutine?"
 **Frequency**: often
 **Why interviewers ask**: Companies running long-lived services need engineers who internalize that one unrecovered goroutine panic takes down the whole process.
-**Answer**: No. Panics unwind the stack of the specific goroutine where the panic occurred; there is no cross-goroutine recovery. If any goroutine panics without its own deferred `recover()`, the runtime prints the stack traces of **all** goroutines and the entire process exits — regardless of how many other goroutines are healthy. The robust pattern is to give every spawned goroutine its own recovery boundary:
+**Answer**: No. Panics unwind the stack of the specific goroutine where the panic occurred; there is no cross-goroutine recovery. If any goroutine panics without its own deferred `recover()`, the runtime prints the stack of the goroutine that panicked (of all goroutines with `GOTRACEBACK=all` **[documented]**), and the entire process exits — regardless of how many other goroutines are healthy. The robust pattern is to give every spawned goroutine its own recovery boundary:
 ```go
 go func() {
 	defer func() {

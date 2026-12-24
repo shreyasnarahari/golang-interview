@@ -43,8 +43,8 @@ To run GC concurrently with active user mutator goroutines, Go 1.8+ implements a
 Because **both sides** of every pointer write are shaded, stacks do not have to be re-scanned during marking, which eliminates the stack re-scan at STW mark termination and keeps pauses below **1 ms**.
 
 ### 4. Tuning GC Performance
-- **`GOGC`** (Default 100): Pacing factor. Triggers GC when heap size increases by 100% over live set after previous collection.
-- **`GOMEMLIMIT`** (Go 1.19+): Soft memory cap (e.g. `GOMEMLIMIT=2GiB`). Prevents OOM kills in Kubernetes containers by automatically adjusting `GOGC` target pacing dynamically when memory usage nears the threshold.
+- **`GOGC`** (Default 100): Pacing factor. The next cycle should finish when the heap reaches `live + (live + GC roots) × GOGC/100`. The roots are goroutine stacks and global variables, and count since Go 1.18. **[documented]** With few roots and the default of 100, that is about twice the live heap.
+- **`GOMEMLIMIT`** (Go 1.19+): Soft memory cap (e.g. `GOMEMLIMIT=2GiB`). As memory use nears the limit, the runtime collects more often than `GOGC` asks for. That makes OOM kills in containers less likely, but it cannot rule them out: the limit is soft, and the runtime exceeds it rather than spend more than about half of the CPU on GC. **[documented]** It also does not count memory allocated by C code. Set it below the container limit.
 - **Programmatic equivalents**: `debug.SetGCPercent(n)` sets `GOGC` at runtime (`debug.SetGCPercent(-1)` disables GC, like `GOGC=off`); `debug.SetMemoryLimit(bytes)` sets `GOMEMLIMIT` at runtime. Both return the previous value.
 
 ---

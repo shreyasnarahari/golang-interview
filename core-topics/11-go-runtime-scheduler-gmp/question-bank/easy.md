@@ -9,7 +9,7 @@
 ### Q: What is the difference between a goroutine and an OS thread?
 **Frequency**: often
 **Why interviewers ask**: It tests whether the candidate understands why Go can run millions of goroutines but only thousands of threads.
-**Answer**: Goroutines are user-space, multiplexed onto OS threads by the Go runtime. A goroutine starts with a small growable stack (~8 KB today) versus a fixed multi-megabyte thread stack; context-switching between goroutines is done by the scheduler in user space (a few hundred nanoseconds, no kernel trap) versus a kernel-mode thread switch; creation/teardown is cheap. Blocking I/O on goroutines goes through the netpoller instead of blocking a thread. You can have hundreds of thousands of goroutines on a handful of threads.
+**Answer**: Goroutines are user-space, multiplexed onto OS threads by the Go runtime. A goroutine starts with a small growable stack (at least 2 KB; since Go 1.19 the starting size adapts to the average stack in use **[implementation, Go 1.27]**) versus a fixed multi-megabyte thread stack; context-switching between goroutines is done by the scheduler in user space (a few hundred nanoseconds, no kernel trap) versus a kernel-mode thread switch; creation/teardown is cheap. Blocking I/O on goroutines goes through the netpoller instead of blocking a thread. You can have hundreds of thousands of goroutines on a handful of threads.
 **Follow-ups**: What happens when a goroutine makes a truly blocking syscall like a file read? What is the default maximum number of OS threads (`SetMaxThreads`, 10,000)?
 
 ### Q: What is GOMAXPROCS and what does it default to?

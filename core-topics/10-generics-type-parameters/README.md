@@ -34,8 +34,8 @@ type Number interface {
 
 ### 3. Compilation Model: GCShape Stenciling (not full monomorphization)
 Unlike Rust or C++, Go does **not** generate a fully specialized code body per type argument. Instead the compiler uses **gcshape-based stenciling** for *all* instantiations:
-- Types are grouped by their **gcshape** — size, alignment, and pointer/has-pointer layout. All types sharing a gcshape share **one compiled code body**.
-- e.g., `int` and `float64` share a gcshape (8 bytes, pointer-free) → one instantiation; `*int`, `*string`, `unsafe.Pointer` share another (pointer-shaped) → one instantiation.
+- Types are grouped by their **gcshape**. Two types share one if their underlying types are identical, or if both are pointers. All types with the same gcshape share **one compiled code body**. **[implementation, Go 1.27]**
+- e.g., `int` and `type UserID int` share a body, and so do `*int`, `*string` and `*Node`. `int`, `uint` and `float64` do **not**, although they have the same size and no pointers: each gets its own.
 - A **dictionary** carrying type-specific metadata (type descriptors, itabs for interface calls) is passed so the shared code body can handle the differences.
 
 The result: far less binary bloat than full monomorphization, at the cost of a dictionary lookup for some type-specific operations (and interface method calls staying indirect).
@@ -85,7 +85,7 @@ Stdlib producers/consumers to know: `maps.Keys` / `maps.Values` (return `iter.Se
 ---
 
 ## ⚠️ Common Limitations of Go Generics
-1. **No Generic Methods on Non-Generic Structs**: Methods on a struct cannot introduce NEW type parameters not declared on the parent struct definition.
+1. **Interface Methods Cannot Be Generic**: since Go 1.27 a method of a concrete type may declare type parameters of its own, as in `func (s Stack[T]) Map[U any](f func(T) U) Stack[U]`. A method in an interface still may not, so a generic method never helps to satisfy an interface. **[spec]**
 2. **No Operator Constraints Without Type Sets**: You cannot constrain `T` to "types supporting `+`" directly — you must enumerate a type union (`~int | ~float64 | ...`) or use `cmp.Ordered` / `golang.org/x/exp/constraints`.
 3. **Type Parameters Are Not Covariant**: `[]MyType` does not satisfy `[]any`, and generics do not add covariance — a `List[Derived]` is not a `List[Base]`.
 4. **Interface Constraints Can't Be Ordinary Interfaces Everywhere**: A constraint interface containing type elements (`~int | string`) can only be used as a constraint, not as a variable type.

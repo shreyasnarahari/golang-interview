@@ -20,7 +20,7 @@ Go replaces traditional class inheritance with struct composition and implicit i
 | `(s *Struct)` | Yes (Go auto-takes address if addressable) | Yes | **Only `*T` satisfies interface!** |
 
 ### 2. Interface Representation (`iface` vs `eface`)
-Interfaces are implemented at runtime by two key C structures in the Go runtime:
+At run time an interface value is one of two Go structs, defined in `runtime/runtime2.go`: **[implementation, Go 1.27]**
 1. **`iface`**: Interface with methods (e.g. `io.Reader`).
    - `tab *itab`: Pointer to interface table holding type descriptor + method pointers.
    - `data unsafe.Pointer`: Pointer to concrete data object.

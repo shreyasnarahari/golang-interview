@@ -24,7 +24,7 @@ Inside the body, `T` behaves like a single concrete type that is only known to s
 ### Q: What is a type constraint, and what do `any` and the union operator `|` mean in one?
 **Frequency**: often
 **Why interviewers ask**: Constraints are the core mental model of Go generics — they distinguish "generic over everything" from "generic over operations".
-**Answer**: A constraint is an interface used to limit which types may fill a type parameter; it defines the operations available on values of that type parameter. `any` is an alias for `interface{}` and imposes no requirements, so you can only assign, pass, and compare-for-identity such values. A union lists permitted types, e.g.:
+**Answer**: A constraint is an interface used to limit which types may fill a type parameter; it defines the operations available on values of that type parameter. `any` is an alias for `interface{}` and imposes no requirements, so you can only declare, assign and pass such values, or convert them to an interface. You cannot compare them with `==`: that is a compile error, and needs the constraint `comparable`. **[spec]** A union lists permitted types, e.g.:
 ```go
 type Number interface {
 	~int | ~int64 | ~float64

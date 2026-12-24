@@ -19,7 +19,7 @@ To disable GC entirely (e.g. in a controlled benchmark), use `debug.SetGCPercent
 ### Q: What is GOGC and what is its default value?
 **Frequency**: often
 **Why interviewers ask**: It is the single most common GC tuning knob, so interviewers use it to filter candidates who have never profiled a real service.
-**Answer**: `GOGC` controls the GC's target heap growth ratio. The next collection is triggered when the heap reaches roughly `live heap × (1 + GOGC/100)`. The default is **100**, meaning "collect when the heap has doubled since the last cycle." Higher values trade more memory for less GC CPU; lower values do the opposite. `GOGC=off` disables ratio-based collection entirely. It can be set via environment variable or `debug.SetGCPercent`.
+**Answer**: `GOGC` controls the GC's target heap growth ratio. The collector aims to finish the next cycle when the heap reaches `live heap + (live heap + GC roots) × GOGC/100`, where the roots are goroutine stacks and globals (counted since Go 1.18). **[documented]** The default is **100**, which means roughly "let the heap double", or a bit more if there are large stacks. Higher values trade more memory for less GC CPU; lower values do the opposite. `GOGC=off` disables ratio-based collection entirely. It can be set via environment variable or `debug.SetGCPercent`.
 **Follow-ups**: What happens to GC frequency as live heap grows with GOGC fixed? How does GOGC interact with GOMEMLIMIT?
 
 ### Q: What is GOMEMLIMIT (Go 1.19+)?

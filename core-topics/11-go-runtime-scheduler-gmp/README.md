@@ -8,7 +8,7 @@ The Go scheduler is a user-space **M:N scheduler** that multiplexes $M$ user gor
 ## 🎯 Key Concepts
 
 ### 1. The GMP Architecture
-- **G (Goroutine)**: Represents a user goroutine. Contains stack pointer, instruction pointer, and status (e.g., `_Grunning`, `_Grunnable`, `_Gwaiting`). Starts with a minimal **2 KB** stack that grows/shrinks dynamically on contiguous memory.
+- **G (Goroutine)**: Represents a user goroutine. Contains stack pointer, instruction pointer, and status (e.g., `_Grunning`, `_Grunnable`, `_Gwaiting`). Its contiguous stack grows and shrinks dynamically, starting at **2 KB** or more: since Go 1.19 the starting size adapts to the average stack in use **[implementation, Go 1.27]**.
 - **M (Machine)**: Represents an OS thread managed by the OS kernel. Must be bound to a **P** to execute Go code.
 - **P (Processor)**: Represents a logical execution context/resource. The number of **P**s equals `GOMAXPROCS` (defaults to the available logical CPU cores). Each **P** holds a local runnable goroutine queue (`runq` of size **256**).
 

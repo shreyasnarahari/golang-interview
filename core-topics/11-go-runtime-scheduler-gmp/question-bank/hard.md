@@ -9,7 +9,7 @@
 ### Q: Walk through what happens when a P's local run queue overflows its 256 slots.
 **Frequency**: rare-senior
 **Why interviewers ask**: Queue-capacity behavior is where the tidy GMP diagram meets the actual implementation in `runtime/proc.go`.
-**Answer**: Each P's local run queue is a fixed ring buffer of 256 entries (`runq [256]guintptr`). When `runqput` finds it full, it moves **half the local queue plus the new goroutine** to the global run queue (`runqputslow`), keeping roughly the first half local for locality. Overflow is therefore amortized, not per-goroutine. The global queue is unbounded (a linked list) but contended — every access takes `sched.lock`, which is why the scheduler only consults it after local queues and why the 61-tick fairness check exists.
+**Answer**: Each P's local run queue is a fixed ring buffer of 256 entries (`runq [256]guintptr`). When `runqput` finds it full, it moves **the first half of the local queue plus the new goroutine** to the global run queue (`runqputslow`). **[implementation, Go 1.27]** The first half has waited longest; the second half stays local. Overflow is therefore amortized, not per-goroutine. The global queue is unbounded (a linked list) but contended — every access takes `sched.lock`, which is why the scheduler only consults it after local queues and why the 61-tick fairness check exists.
 **Follow-ups**: Why move half the queue instead of just the one new goroutine? Why is the 256-entry fixed size preferable to a growable slice?
 
 ### Q: Why was SIGURG chosen for async preemption, and what does "safe point" mean here?

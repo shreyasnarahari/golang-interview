@@ -17,7 +17,7 @@ import (
 func BenchmarkTokenBucketAllow(b *testing.B) {
 	tb := NewTokenBucket(1_000_000_000, time.Nanosecond) // refill never denies
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		tb.Allow("hot-key")
 	}
 }
@@ -35,7 +35,7 @@ func BenchmarkTokenBucketAllowParallel(b *testing.B) {
 func BenchmarkSlidingWindowAllow(b *testing.B) {
 	sw := NewSlidingWindow(1_000_000_000, time.Minute)
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		sw.Allow("hot-key")
 	}
 }

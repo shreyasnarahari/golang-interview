@@ -51,7 +51,7 @@ Validation failed: <nil>
 ```
 
 #### Why This Happens (Runtime Internals)
-In Go runtime, an interface variable is represented by two 16-byte C structs:
+In the Go runtime, an interface value is one of two 16-byte Go structs (**[implementation, Go 1.27]**, `runtime/runtime2.go`):
 - **`iface`** (for non-empty interfaces with methods, like `error`): Contains two 8-byte pointers:
   1. `tab *itab`: Pointer to the interface table (type metadata + method dispatch pointers).
   2. `data unsafe.Pointer`: Pointer to the concrete value memory.
