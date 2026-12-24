@@ -4,6 +4,9 @@
 #   make try U=lifetimes/build    grade your work in a unit, a capstone or one part of them
 #   make tests U=testing/build    grade the tests that you wrote; HINTS=1 explains survivors
 #   make debug U=debug/01         grade your repair of a broken program
+#   make predict L=allocation     start a lab: write down what you expect
+#   make measure L=allocation     compare your predictions with a measurement
+#   make check L=allocation       grade your work on the lab's program
 #   make anki                     export the question banks to anki.tsv
 #
 # Check the repository
@@ -22,7 +25,7 @@
 #   make vuln       govulncheck
 #   make soak       run every solution 100 times to find flaky tests (several minutes)
 
-.PHONY: try tests debug anki tools ci fmt vet lint build tooltest grade test race claims mdcheck labs vuln soak
+.PHONY: try tests debug predict measure check anki tools ci fmt vet lint build tooltest grade test race claims mdcheck labs vuln soak
 
 # Tool versions are pinned here and nowhere else. CI installs them with
 # `make tools`. They are not `tool` directives in go.mod, because golangci-lint
@@ -70,6 +73,10 @@ debug:
 	$(call need,U,debug/01)
 	go run ./tools/grade -debug $(U)
 
+predict measure check:
+	$(call need,L,allocation)
+	go run ./tools/lab $@ $(L)
+
 # Labs that serve until interrupted. They are built but not run.
 SERVER_LABS := pprofserver
 
@@ -87,6 +94,7 @@ labs:
 		echo "built and ran $$name"; \
 	done
 	go test $$(go list ./... | grep /lab/)
+	go run ./tools/lab verify
 
 mdcheck:
 	go run ./tools/mdcheck

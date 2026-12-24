@@ -1,0 +1,26 @@
+{
+  "replace": {
+    "countries.go": "../solution/debug/countries.go"
+  },
+  "count": 3,
+  "fix": {
+    "original": {
+      "countries.go": "countries.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "../solution/debug/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "fills-first-publishes-plainly",
+      "source": "still_racy.go.txt",
+      "why": "the table is complete, but nothing orders its publication"
+    },
+    {
+      "name": "loads-eagerly",
+      "old": "\treturn &Table{names: sync.OnceValue(",
+      "new": "\tdefer load(func(string, string) {})\n\treturn &Table{names: sync.OnceValue(",
+      "why": "the table is loaded at the start"
+    }
+  ]
+}

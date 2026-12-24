@@ -1,0 +1,229 @@
+{
+  "pass": 13,
+  "questions": [
+    {
+      "id": "P01",
+      "ask": "P01 loads a configuration in the background: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P02",
+      "ask": "P02 prepares a value before it starts the goroutine: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P03",
+      "ask": "P03 initialises lazily with a flag and a mutex: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P04",
+      "ask": "P04 stops a worker with a flag: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P05",
+      "ask": "P05 uses a channel of capacity 1 as a lock: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P06",
+      "ask": "P06 sleeps until the other goroutine is certainly finished: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P07",
+      "ask": "P07 collects results in a slice: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P08",
+      "ask": "P08 marks the data as complete with an atomic flag: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P09",
+      "ask": "P09 counts for a statistic: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P10",
+      "ask": "P10 reads after its send on an unbuffered channel: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P11",
+      "ask": "P11 reads after its send on a buffered channel: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P12",
+      "ask": "P12 closes a channel when the data is complete: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P13",
+      "ask": "P13 writes to a map under a read lock: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    },
+    {
+      "id": "P14",
+      "ask": "P14 initialises lazily with sync.Once: racy, or which rule makes it safe?",
+      "choices": [
+        "racy",
+        "go statement",
+        "channel send",
+        "channel close",
+        "unbuffered receive",
+        "channel capacity",
+        "mutex",
+        "once",
+        "atomic",
+        "waitgroup"
+      ]
+    }
+  ]
+}

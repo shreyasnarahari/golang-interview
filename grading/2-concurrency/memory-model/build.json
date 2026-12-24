@@ -1,0 +1,50 @@
+{
+  "replace": {
+    "ring.go": "../solution/build/ring.go"
+  },
+  "count": 3,
+  "timeout": "25s",
+  "mutants": [
+    {
+      "name": "plain-index",
+      "source": "plain_index.go.txt",
+      "why": "the index is stored without an atomic operation"
+    },
+    {
+      "name": "publishes-too-early",
+      "old": "\tr.slots[tail%uint64(len(r.slots))] = v\n\t// Publishes the slot: the write above is ordered before every Pop whose Load\n\t// observes this value.\n\tr.tail.Store(tail + 1)\n",
+      "new": "\tr.tail.Store(tail + 1)\n\tr.slots[tail%uint64(len(r.slots))] = v\n",
+      "why": "the index moves before the slot is written"
+    },
+    {
+      "name": "gives-back-too-early",
+      "old": "\tv := *slot\n\t*slot = zero\n\t// Gives the slot back: the read and the clearing are ordered before every Push\n\t// whose Load observes this value.\n\tr.head.Store(head + 1)\n",
+      "new": "\tr.head.Store(head + 1)\n\tv := *slot\n\t*slot = zero\n",
+      "why": "the slot is free before it has been read"
+    },
+    {
+      "name": "one-slot-unused",
+      "old": "if tail-r.head.Load() == uint64(len(r.slots)) {",
+      "new": "if tail-r.head.Load() == max(uint64(len(r.slots))-1, 1) {",
+      "why": "the ring is full one value too early"
+    },
+    {
+      "name": "one-value-too-many",
+      "old": "if tail-r.head.Load() == uint64(len(r.slots)) {",
+      "new": "if tail-r.head.Load() > uint64(len(r.slots)) {",
+      "why": "the oldest value is overwritten"
+    },
+    {
+      "name": "false-empty",
+      "old": "if head == r.tail.Load() {",
+      "new": "if head+1 >= r.tail.Load() && head%2 == 1 {",
+      "why": "the last value stays inside"
+    },
+    {
+      "name": "keeps-popped-values",
+      "old": "\t*slot = zero\n",
+      "new": "",
+      "why": "the slot still refers to the value"
+    }
+  ]
+}

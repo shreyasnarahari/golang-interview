@@ -1,0 +1,39 @@
+package countries
+
+import (
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestEveryCallerSeesTheWholeTable(t *testing.T) {
+	for range 50 {
+		var loads atomic.Int32
+		table := New(func(add func(code, name string)) {
+			loads.Add(1)
+			add("DE", "Germany")
+			time.Sleep(100 * time.Microsecond)
+			add("NL", "Netherlands")
+		})
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				if name, ok := table.Name("NL"); name != "Netherlands" || !ok {
+					t.Errorf("Name(NL) = %q, %v; want Netherlands, true", name, ok)
+				}
+				if name, ok := table.Name("XX"); name != "" || ok {
+					t.Errorf("Name(XX) = %q, %v; want \"\", false", name, ok)
+				}
+			})
+		}
+		wg.Wait()
+		if n := loads.Load(); n != 1 {
+			t.Errorf("the table was loaded %d times; want 1", n)
+		}
+	}
+}
+
+func TestLoadsOnlyWhenNeeded(t *testing.T) {
+	New(func(func(code, name string)) { t.Error("the table was loaded before anybody asked") })
+}
