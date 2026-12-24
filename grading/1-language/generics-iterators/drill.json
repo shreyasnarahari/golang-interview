@@ -1,0 +1,51 @@
+{
+  "replace": {
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "count": 2,
+  "timeout": "15s",
+  "mutants": [
+    {
+      "name": "asks-for-one-more",
+      "old": "\t\t\tleft--\n\t\t\tif !yield(v) || left == 0 {\n\t\t\t\treturn\n\t\t\t}",
+      "new": "\t\t\tif left == 0 || !yield(v) {\n\t\t\t\treturn\n\t\t\t}\n\t\t\tleft--",
+      "why": "Take needs a value too many to notice the end"
+    },
+    {
+      "name": "works-only-once",
+      "old": "\treturn func(yield func(T) bool) {\n\t\tif n <= 0 {\n\t\t\treturn // even the first value would be one too many\n\t\t}\n\t\tleft := n // not n itself: the iterator may be used again\n",
+      "new": "\tleft := n\n\treturn func(yield func(T) bool) {\n\t\tif left <= 0 {\n\t\t\treturn\n\t\t}\n",
+      "why": "the second loop finds the counter at 0"
+    },
+    {
+      "name": "no-close-after-break",
+      "old": "\t\t\tif !closed {\n\t\t\t\t_ = f.Close()\n\t\t\t}\n",
+      "new": "\t\t\t_ = closed\n",
+      "why": "the file is closed only at its end"
+    },
+    {
+      "name": "no-close-after-panic",
+      "old": "\t\t\tif !closed {\n\t\t\t\t_ = f.Close()\n\t\t\t}\n\t\t}()\n",
+      "new": "\t\t\tif v := recover(); v != nil {\n\t\t\t\tpanic(v)\n\t\t\t}\n\t\t\tif !closed {\n\t\t\t\t_ = f.Close()\n\t\t\t}\n\t\t}()\n",
+      "why": "the file is closed by an ordinary call"
+    },
+    {
+      "name": "hides-read-errors",
+      "old": "if err := lines.Err(); err != nil {",
+      "new": "if err := lines.Err(); err != nil && closeErr != nil {",
+      "why": "a file that breaks looks shorter"
+    },
+    {
+      "name": "opens-too-early",
+      "old": "\treturn func(yield func(string, error) bool) {\n\t\tf, err := open()\n",
+      "new": "\tf, err := open()\n\treturn func(yield func(string, error) bool) {\n",
+      "why": "the file is opened when the iterator is made"
+    },
+    {
+      "name": "never-stops",
+      "old": "\t\tdefer stop()\n",
+      "new": "\t\t_ = stop\n",
+      "why": "the right side is held for ever"
+    }
+  ]
+}

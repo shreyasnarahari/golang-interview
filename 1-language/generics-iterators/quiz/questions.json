@@ -1,0 +1,93 @@
+{
+  "pass": 9,
+  "questions": [
+    {
+      "id": "exact-constraint",
+      "ask": "func Sum[T int | float64](ns ...T) T, called with values of `type UserID int`. Does it compile?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "tilde-constraint",
+      "ask": "The same with [T ~int | ~float64].",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "any-equality",
+      "ask": "func Equal[T any](a, b T) bool { return a == b }. Does it compile?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "comparable-interface",
+      "ask": "func Equal[T comparable](a, b T) bool { return a == b }, called as Equal[any](1, 2). Does it compile?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "comparable-panics",
+      "ask": "The same function, called as Equal[any]([]int{}, []int{}). Does it return without a panic?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "generic-method",
+      "ask": "type Box[T any] struct{ v T }; func (b Box[T]) Map[U any](f func(T) U) Box[U]. Does it compile with Go 1.27?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "generic-method-interface",
+      "ask": "type Mapper interface { Map[U any](f func(int) U) Box[U] }. Does it compile?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "case-writer",
+      "ask": "A function writes a report to a file, a buffer or a network connection. What should its parameter be?",
+      "choices": [
+        "interface",
+        "type parameter"
+      ]
+    },
+    {
+      "id": "case-reverse",
+      "ask": "A function reverses a slice with elements of any type and returns it.",
+      "choices": [
+        "interface",
+        "type parameter"
+      ]
+    },
+    {
+      "id": "case-shapes",
+      "ask": "A function gets a list of shapes, circles and squares mixed, and adds up their areas.",
+      "choices": [
+        "interface",
+        "type parameter"
+      ]
+    },
+    {
+      "id": "case-cache",
+      "ask": "A cache returns the values with the type with which they were stored.",
+      "choices": [
+        "interface",
+        "type parameter"
+      ]
+    }
+  ]
+}

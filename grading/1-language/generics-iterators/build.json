@@ -1,0 +1,62 @@
+{
+  "replace": {
+    "sorted.go": "../solution/build/sorted.go"
+  },
+  "timeout": "20s",
+  "mutants": [
+    {
+      "name": "ignores-break",
+      "old": "\t\tfor _, e := range m.entries {\n\t\t\tif !yield(e.key, e.value) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}",
+      "new": "\t\tfor _, e := range m.entries {\n\t\t\tyield(e.key, e.value)\n\t\t}",
+      "why": "All calls yield after it returned false"
+    },
+    {
+      "name": "left-side-is-never-stopped",
+      "old": "\t\tdefer stopA()\n",
+      "new": "\t\t_ = stopA\n",
+      "why": "an iterator that was pulled is held for ever"
+    },
+    {
+      "name": "right-side-is-never-stopped",
+      "old": "\t\tdefer stopB()\n",
+      "new": "\t\t_ = stopB\n",
+      "why": "an iterator that was pulled is held for ever"
+    },
+    {
+      "name": "end-is-included",
+      "old": "m.compare(e.key, hi) >= 0",
+      "new": "m.compare(e.key, hi) > 0",
+      "why": "Range yields the entry with the key hi"
+    },
+    {
+      "name": "looks-at-everything",
+      "old": "\t\tfirst, _ := m.find(lo)\n\t\tfor _, e := range m.entries[first:] {\n\t\t\tif m.compare",
+      "new": "\t\tfor _, e := range m.entries {\n\t\t\tif m.compare(e.key, lo) < 0 {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tif m.compare",
+      "why": "Range begins at the first entry of the map"
+    },
+    {
+      "name": "wrong-side-first",
+      "old": "compare(ka, kb) <= 0",
+      "new": "compare(ka, kb) < 0",
+      "why": "keys that are in both come from b first"
+    },
+    {
+      "name": "reads-ahead",
+      "old": "\t\tnextA, stopA := iter.Pull2(a)\n",
+      "new": "\t\tahead := 0\n\t\tfor range a {\n\t\t\tif ahead++; ahead == 100 {\n\t\t\t\tbreak\n\t\t\t}\n\t\t}\n\t\tnextA, stopA := iter.Pull2(a)\n",
+      "why": "Merge fills a buffer before it begins"
+    },
+    {
+      "name": "loses-the-comparison",
+      "old": "&Map[K, W]{compare: m.compare, entries",
+      "new": "&Map[K, W]{compare: func(a, b K) int { return -m.compare(a, b) }, entries",
+      "why": "the new map has another order"
+    },
+    {
+      "name": "deleted-entry-stays",
+      "old": "m.entries = slices.Delete(m.entries, i, i+1)",
+      "new": "copy(m.entries[i:], m.entries[i+1:])\n\t\tm.entries = m.entries[:len(m.entries)-1]",
+      "why": "the free slot still refers to the value"
+    }
+  ]
+}
