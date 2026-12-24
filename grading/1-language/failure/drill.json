@@ -1,0 +1,62 @@
+{
+  "replace": {
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "count": 2,
+  "mutants": [
+    {
+      "name": "leaks-the-storage",
+      "old": "fmt.Errorf(\"find user %d: %w (%v)\", id, ErrNotFound, err)",
+      "new": "fmt.Errorf(\"find user %d: %w (%w)\", id, ErrNotFound, err)",
+      "why": "callers can match errors of the storage"
+    },
+    {
+      "name": "leaks-other-errors",
+      "old": "return \"\", fmt.Errorf(\"find user %d: %v\", id, err)",
+      "new": "return \"\", fmt.Errorf(\"find user %d: %w\", id, err)",
+      "why": "every other error can be matched too"
+    },
+    {
+      "name": "hides-the-cancellation",
+      "old": "\tcase errors.Is(err, context.Canceled):\n\t\treturn \"\", fmt.Errorf(\"find user %d: %w (%v)\", id, context.Canceled, err)\n",
+      "new": "",
+      "why": "the caller cannot see that it was their own doing"
+    },
+    {
+      "name": "loses-the-message",
+      "old": "fmt.Errorf(\"find user %d: %w (%v)\", id, ErrNotFound, err)",
+      "new": "fmt.Errorf(\"find user %d: %w\", id, ErrNotFound)",
+      "why": "the operator cannot see what the storage said"
+    },
+    {
+      "name": "looks-only-at-the-top",
+      "old": "if e, ok := errors.AsType[*RateLimitError](err); ok {",
+      "new": "if e, ok := err.(*RateLimitError); ok {",
+      "why": "a wrapped error is not found"
+    },
+    {
+      "name": "ignores-close",
+      "old": "defer func() { err = errors.Join(err, f.Close()) }()",
+      "new": "defer func() { _ = f.Close() }()",
+      "why": "the data may be lost without a word"
+    },
+    {
+      "name": "close-hides-write",
+      "old": "defer func() { err = errors.Join(err, f.Close()) }()",
+      "new": "defer func() {\n\t\tif e := f.Close(); e != nil {\n\t\t\terr = e\n\t\t}\n\t}()",
+      "why": "only the last error is returned"
+    },
+    {
+      "name": "no-cleanup-after-a-panic",
+      "old": "\tdefer func() { err = errors.Join(err, cleanup()) }()\n\treturn f()",
+      "new": "\terr = f()\n\treturn errors.Join(err, cleanup())",
+      "why": "cleanup is an ordinary call"
+    },
+    {
+      "name": "panics-again",
+      "old": "\tdefer func() { err = errors.Join(err, cleanup()) }()\n",
+      "new": "\tdefer func() {\n\t\tv := recover()\n\t\terr = errors.Join(err, cleanup())\n\t\tif v != nil {\n\t\t\tpanic(fmt.Sprint(v))\n\t\t}\n\t}()\n",
+      "why": "the panic value turns into a text"
+    }
+  ]
+}

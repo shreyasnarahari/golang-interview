@@ -1,0 +1,68 @@
+{
+  "replace": {
+    "transaction.go": "../solution/build/transaction.go"
+  },
+  "count": 2,
+  "mutants": [
+    {
+      "name": "undoes-in-order",
+      "old": "for _, step := range slices.Backward(steps) {",
+      "new": "for _, step := range slices.All(steps) {",
+      "why": "the first step is undone first"
+    },
+    {
+      "name": "undo-hides-the-cause",
+      "old": "err = errors.Join(err, t.undo(context.WithoutCancel(ctx), t.Steps[:done]))",
+      "new": "if e := t.undo(context.WithoutCancel(ctx), t.Steps[:done]); e != nil {\n\t\t\t\terr = e\n\t\t\t}",
+      "why": "only the errors of the Undo are returned"
+    },
+    {
+      "name": "undoes-too-much",
+      "old": "t.Steps[:done]))",
+      "new": "t.Steps[:done+1]))",
+      "why": "the step that failed is undone as well"
+    },
+    {
+      "name": "undoes-everything",
+      "old": "t.Steps[:done]))",
+      "new": "t.Steps))",
+      "why": "steps that never ran are undone"
+    },
+    {
+      "name": "stops-at-the-first-error",
+      "old": "\t\t\tif t.OnUndoError != nil {\n\t\t\t\tt.OnUndoError(step.Name, err)\n\t\t\t}\n",
+      "new": "\t\t\tif t.OnUndoError != nil {\n\t\t\t\tt.OnUndoError(step.Name, err)\n\t\t\t}\n\t\t\tbreak\n",
+      "why": "one failed Undo prevents the others"
+    },
+    {
+      "name": "panic-is-swallowed",
+      "old": "\tdefer func() {\n\t\t// Also",
+      "new": "\tdefer func() {\n\t\t_ = recover()\n\t\t// Also",
+      "why": "Run returns as if nothing had happened"
+    },
+    {
+      "name": "undo-is-cancelled",
+      "old": "context.WithoutCancel(ctx)",
+      "new": "ctx",
+      "why": "the context of the Undo has ended already"
+    },
+    {
+      "name": "undo-loses-the-values",
+      "old": "context.WithoutCancel(ctx)",
+      "new": "context.Background()",
+      "why": "the Undo gets an empty context"
+    },
+    {
+      "name": "runs-after-the-end",
+      "old": "\t\tif ctx.Err() != nil {\n\t\t\treturn fmt.Errorf(\"before %s: %w\", step.Name, context.Cause(ctx))\n\t\t}\n",
+      "new": "",
+      "why": "a step begins although ctx has ended"
+    },
+    {
+      "name": "cancelled-at-the-end",
+      "old": "if done < len(t.Steps) {",
+      "new": "if done < len(t.Steps) || ctx.Err() != nil {",
+      "why": "a finished transaction is undone"
+    }
+  ]
+}
