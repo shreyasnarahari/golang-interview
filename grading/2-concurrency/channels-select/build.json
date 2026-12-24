@@ -1,0 +1,56 @@
+{
+  "replace": {
+    "batcher.go": "../solution/build/batcher.go"
+  },
+  "count": 3,
+  "mutants": [
+    {
+      "name": "debounces",
+      "old": "if len(batch) == 1 {",
+      "new": "if len(batch) >= 1 {",
+      "why": "each item starts the delay again"
+    },
+    {
+      "name": "timer-not-stopped",
+      "old": "\t\ttimer.Stop()\n\t\tconsume(batch)",
+      "new": "\t\tconsume(batch)\n\t\tif len(batch) == 0 {\n\t\t\tcontinue\n\t\t}",
+      "why": "the timer of a full batch cuts the next one short"
+    },
+    {
+      "name": "drops-the-last-batch",
+      "old": "\t\t\tif len(batch) > 0 {\n\t\t\t\tconsume(batch)\n\t\t\t}\n\t\t\treturn",
+      "new": "\t\t\treturn",
+      "why": "Close forgets what is left"
+    },
+    {
+      "name": "reuses-the-array",
+      "old": "batch = nil // a new array",
+      "new": "batch = batch[:0] // the same array",
+      "why": "the next batch overwrites the delivered one"
+    },
+    {
+      "name": "close-does-not-wait",
+      "old": "\tb.closeOnce.Do(func() { close(b.closing) })\n\t<-b.done",
+      "new": "\tb.closeOnce.Do(func() { close(b.closing) })",
+      "why": "Close returns while the consumer works"
+    },
+    {
+      "name": "empty-batch-on-close",
+      "old": "\t\t\tif len(batch) > 0 {\n\t\t\t\tconsume(batch)\n\t\t\t}\n",
+      "new": "\t\t\tconsume(batch)\n",
+      "why": "Close delivers an empty batch"
+    },
+    {
+      "name": "buffer-loses-items",
+      "old": "make(chan T)",
+      "new": "make(chan T, 16)",
+      "why": "accepted items stay in the buffer at the end"
+    },
+    {
+      "name": "one-too-many",
+      "old": "len(batch) < maxSize",
+      "new": "len(batch) <= maxSize",
+      "why": "batches are one item too large"
+    }
+  ]
+}

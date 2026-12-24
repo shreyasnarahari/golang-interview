@@ -1,0 +1,84 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+var errDown = errors.New("down")
+
+func TestShutdownLeavesNothingBehind(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		c := New(10, 3, time.Hour, func(context.Context, Request) error { return errDown })
+		c.Start(ctx, 4)
+		for i := range 50 {
+			c.Enqueue(ctx, Request{Name: fmt.Sprint(i)})
+		}
+		synctest.Wait()
+		cancel()
+		time.Sleep(time.Second) // much shorter than the backoff
+	})
+}
+
+func TestEnqueueDoesNotBlockAfterShutdown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		c := New(1, 0, time.Second, func(context.Context, Request) error { return nil })
+		cancel()
+		for range 5 {
+			c.Enqueue(ctx, Request{})
+		}
+	})
+}
+
+// Every request fails until it has used up its retries. With a queue that is much
+// smaller than the number of pending retries, none may be lost, and the workers
+// must not wait for each other.
+func TestNoRetryIsLost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		var calls atomic.Int32
+		c := New(2, 3, time.Second, func(context.Context, Request) error {
+			calls.Add(1)
+			return errDown
+		})
+		c.Start(ctx, 2)
+		const requests = 40
+		for i := range requests {
+			c.Enqueue(ctx, Request{Name: fmt.Sprint(i)})
+		}
+		time.Sleep(time.Minute)
+		if n := calls.Load(); n != requests*4 {
+			t.Errorf("%d attempts; want %d: one and three retries for each request", n, requests*4)
+		}
+	})
+}
+
+func TestARetryDoesNotHoldUpAWorker(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		start := time.Now()
+		done := make(chan time.Duration, 1)
+		c := New(5, 1, time.Hour, func(_ context.Context, r Request) error {
+			if r.Name == "good" {
+				done <- time.Since(start)
+				return nil
+			}
+			return errDown
+		})
+		c.Start(ctx, 1)
+		c.Enqueue(ctx, Request{Name: "bad"})
+		c.Enqueue(ctx, Request{Name: "good"})
+		if d := <-done; d != 0 {
+			t.Errorf("a good request waited %v for the retry of a bad one", d)
+		}
+	})
+}

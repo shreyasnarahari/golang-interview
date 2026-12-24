@@ -1,0 +1,33 @@
+{
+  "replace": {
+    "controller.go": "../solution/debug/controller.go"
+  },
+  "count": 3,
+  "fix": {
+    "original": {
+      "controller.go": "controller.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "../solution/debug/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "sleeps-through-the-shutdown",
+      "old": "\t\tcase <-time.After(time.Duration(req.Retries) * c.backoff):\n\t\t\tc.Enqueue(ctx, req)\n\t\tcase <-ctx.Done():\n\t\t}",
+      "new": "\t\tcase <-time.After(time.Duration(req.Retries) * c.backoff):\n\t\t\tc.Enqueue(ctx, req)\n\t\t}",
+      "why": "a retry that is waiting ends only after its backoff"
+    },
+    {
+      "name": "drops-retries",
+      "old": "\tcase c.queue <- req:\n\tcase <-ctx.Done():\n\t}",
+      "new": "\tcase c.queue <- req:\n\tcase <-ctx.Done():\n\tdefault:\n\t}",
+      "why": "a retry is lost if the queue is full"
+    },
+    {
+      "name": "worker-waits",
+      "old": "\tgo func() {\n\t\tselect {\n\t\tcase <-time.After(time.Duration(req.Retries) * c.backoff):\n\t\t\tc.Enqueue(ctx, req)\n\t\tcase <-ctx.Done():\n\t\t}\n\t}()",
+      "new": "\tselect {\n\tcase <-time.After(time.Duration(req.Retries) * c.backoff):\n\t\tc.Enqueue(ctx, req)\n\tcase <-ctx.Done():\n\t}",
+      "why": "the worker itself waits for the backoff"
+    }
+  ]
+}

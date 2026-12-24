@@ -1,0 +1,57 @@
+{
+  "replace": {
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "count": 3,
+  "timeout": "10s",
+  "mutants": [
+    {
+      "name": "merge-spins",
+      "old": "\t\t\t\tif !ok {\n\t\t\t\t\ta = nil\n\t\t\t\t\tcontinue\n\t\t\t\t}\n",
+      "new": "\t\t\t\tif !ok {\n\t\t\t\t\tif b == nil {\n\t\t\t\t\t\ta = nil\n\t\t\t\t\t}\n\t\t\t\t\tcontinue\n\t\t\t\t}\n",
+      "why": "a closed input stays in the select"
+    },
+    {
+      "name": "merge-ends-with-the-first",
+      "old": "for a != nil || b != nil {",
+      "new": "for a != nil && b != nil {",
+      "why": "stops when the first input is closed"
+    },
+    {
+      "name": "merge-never-closes",
+      "old": "\t\tdefer close(out)\n",
+      "new": "",
+      "why": "the output stays open"
+    },
+    {
+      "name": "until-ignores-ctx",
+      "old": "\t\t\tcase <-ctx.Done():\n\t\t\t\treturn\n",
+      "new": "",
+      "why": "waits for the channel although the context has ended"
+    },
+    {
+      "name": "until-leaves-it-to-chance",
+      "old": "\t\t\tif ctx.Err() != nil {\n\t\t\t\treturn\n\t\t\t}\n",
+      "new": "",
+      "why": "a cancelled loop may still receive"
+    },
+    {
+      "name": "until-ignores-break",
+      "old": "if !ok || !yield(v) {\n\t\t\t\t\treturn\n\t\t\t\t}",
+      "new": "if !ok {\n\t\t\t\t\treturn\n\t\t\t\t}\n\t\t\t\tyield(v)",
+      "why": "calls yield after it returned false"
+    },
+    {
+      "name": "next-has-no-preference",
+      "old": "\tselect {\n\tcase v, ok := <-high:\n\t\tif ok {\n\t\t\treturn v, true\n\t\t}\n\t\tv, ok = <-low\n\t\treturn v, ok\n\tdefault:\n\t}\n",
+      "new": "",
+      "why": "a single select"
+    },
+    {
+      "name": "next-gives-up-on-high",
+      "old": "\t\tv, ok = <-high\n\t\treturn v, ok",
+      "new": "\t\treturn v, false",
+      "why": "returns false when only low is closed"
+    }
+  ]
+}
