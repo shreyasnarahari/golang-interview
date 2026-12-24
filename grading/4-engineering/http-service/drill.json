@@ -1,0 +1,69 @@
+{
+  "replace": {
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "count": 2,
+  "timeout": "20s",
+  "mutants": [
+    {
+      "name": "null-is-missing",
+      "old": "\tf.present = true\n\treturn json.Unmarshal(data, &f.value)",
+      "new": "\tf.present = string(data) != \"null\"\n\treturn json.Unmarshal(data, &f.value)",
+      "why": "null does not clear a field"
+    },
+    {
+      "name": "ignores-unknown-fields",
+      "old": "\tdec.DisallowUnknownFields()\n",
+      "new": "",
+      "why": "a typing error has no effect and no message"
+    },
+    {
+      "name": "ignores-the-rest",
+      "old": "if _, err := dec.Token(); !errors.Is(err, io.EOF) {",
+      "new": "if _, err := dec.Token(); errors.Is(err, io.ErrNoProgress) {",
+      "why": "a second value is accepted"
+    },
+    {
+      "name": "writes-through-the-pointer",
+      "old": "\t\tp.Age = patch.Age.value // a new pointer; the caller's number is not touched\n",
+      "new": "\t\tif p.Age != nil && patch.Age.value != nil {\n\t\t\t*p.Age = *patch.Age.value\n\t\t} else {\n\t\t\tp.Age = patch.Age.value\n\t\t}\n",
+      "why": "the caller sees the new age"
+    },
+    {
+      "name": "text-template",
+      "old": "\t\"html/template\"\n\t\"io\"\n",
+      "new": "\t\"io\"\n\t\"text/template\"\n",
+      "why": "nothing is escaped"
+    },
+    {
+      "name": "half-a-page",
+      "old": "\tvar buf bytes.Buffer\n\tif err := page.Execute(&buf, rows); err != nil {\n\t\treturn err\n\t}\n\t_, err := buf.WriteTo(w)\n\treturn err",
+      "new": "\treturn page.Execute(w, rows)",
+      "why": "the template writes to the client directly"
+    },
+    {
+      "name": "no-transaction",
+      "old": "\t\tif _, err := tx.ExecContext(ctx, insertQuote",
+      "new": "\t\t_ = tx.Rollback()\n\t\tif _, err := db.ExecContext(ctx, insertQuote",
+      "why": "the first rows stay when a later one fails"
+    },
+    {
+      "name": "no-rollback",
+      "old": "\tdefer func() { _ = tx.Rollback() }()\n",
+      "new": "",
+      "why": "a failed transaction keeps the connection"
+    },
+    {
+      "name": "ignores-the-commit",
+      "old": "\treturn tx.Commit()",
+      "new": "\t_ = tx.Commit()\n\treturn nil",
+      "why": "a failed commit looks like success"
+    },
+    {
+      "name": "short-list",
+      "old": "\tif err := rows.Err(); err != nil {\n\t\treturn nil, err\n\t}\n",
+      "new": "",
+      "why": "a broken connection looks like the end"
+    }
+  ]
+}

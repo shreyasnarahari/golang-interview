@@ -1,0 +1,115 @@
+{
+  "replace": {
+    "service.go": "../solution/build/service.go"
+  },
+  "timeout": "25s",
+  "mutants": [
+    {
+      "name": "no-read-header-timeout",
+      "old": "\t\tReadHeaderTimeout: cfg.ReadHeaderTimeout,\n\t\tReadTimeout:       cfg.ReadTimeout,\n",
+      "new": "",
+      "why": "a client that never finishes its headers keeps its connection"
+    },
+    {
+      "name": "no-header-limit",
+      "old": "\t\tMaxHeaderBytes:    cfg.MaxHeaderBytes,\n",
+      "new": "",
+      "why": "the default allows headers of 1 MiB"
+    },
+    {
+      "name": "no-attempt-timeout",
+      "old": "ctx, cancel := context.WithTimeout(ctx, s.cfg.AttemptTimeout)",
+      "new": "ctx, cancel := context.WithCancel(ctx)",
+      "why": "one attempt may use up all of the time"
+    },
+    {
+      "name": "default-client",
+      "old": "http.NewRequestWithContext(ctx, http.MethodGet,",
+      "new": "http.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodGet,",
+      "why": "no time limit reaches the upstream request"
+    },
+    {
+      "name": "queue-instead-of-refusal",
+      "old": "\t\tdefault:\n\t\t\tw.Header().Set(\"Retry-After\", \"1\")",
+      "new": "\t\tcase <-time.After(time.Hour):\n\t\t\tw.Header().Set(\"Retry-After\", \"1\")",
+      "why": "requests wait for a place without a limit"
+    },
+    {
+      "name": "dependencies-first",
+      "source": "dependencies_first.go.txt",
+      "why": "the audit log is closed while requests are in progress"
+    },
+    {
+      "name": "leaks-bodies",
+      "old": "\t\t_, _ = io.Copy(io.Discard, body)\n\t\t_ = resp.Body.Close()\n",
+      "new": "\t\tif resp.StatusCode == http.StatusOK {\n\t\t\t_ = resp.Body.Close()\n\t\t}\n",
+      "why": "the body of a failed attempt is never closed"
+    },
+    {
+      "name": "always-ready",
+      "old": "\ts.ready.Store(false)\n",
+      "new": "",
+      "why": "the load balancer is never told"
+    },
+    {
+      "name": "cuts-off-requests",
+      "old": "if e := pub.Shutdown(drain); e != nil {",
+      "new": "_ = drain\n\tif e := pub.Close(); e != nil {",
+      "why": "the shutdown does not wait"
+    },
+    {
+      "name": "shutdown-without-time",
+      "old": "context.WithTimeout(context.WithoutCancel(ctx), cfg.DrainTimeout)",
+      "new": "context.WithTimeout(ctx, cfg.DrainTimeout)",
+      "why": "the deadline comes from the context that has ended"
+    },
+    {
+      "name": "repeats-everything",
+      "old": "return 0, false, errUnknown",
+      "new": "return 0, true, errUnknown",
+      "why": "a symbol that does not exist is asked for three times"
+    },
+    {
+      "name": "lookup-without-an-end",
+      "old": "\t\tctx, cancel := context.WithTimeout(ctx, s.cfg.RequestTimeout)\n\t\tdefer cancel()\n\t\treturn s.fetch(ctx, symbol)",
+      "new": "\t\tfor {\n\t\t\tif cents, err := s.fetch(ctx, symbol); err == nil || !errors.Is(err, errUpstream) {\n\t\t\t\treturn cents, err\n\t\t\t}\n\t\t}",
+      "why": "a lookup has no deadline and is repeated for ever"
+    },
+    {
+      "name": "prices-get-old",
+      "old": "time.Now().UnixNano() / max(int64(s.cfg.Fresh), 1)",
+      "new": "0",
+      "why": "a price is kept for ever"
+    },
+    {
+      "name": "trailing-data",
+      "old": "\t\tif err == nil {\n\t\t\terr = errors.New(\"more than one JSON value\")\n\t\t}\n",
+      "new": "\t\tif err == nil {\n\t\t\treturn nil\n\t\t}\n",
+      "why": "a second JSON value is ignored"
+    },
+    {
+      "name": "unlimited-body",
+      "old": "json.NewDecoder(http.MaxBytesReader(w, r.Body, s.cfg.MaxBodyBytes))",
+      "new": "json.NewDecoder(r.Body)",
+      "why": "the whole body is read"
+    },
+    {
+      "name": "trusts-the-request-id",
+      "old": "if !validID.MatchString(id) {",
+      "new": "if id == \"\" {",
+      "why": "anything goes into the header and the log"
+    },
+    {
+      "name": "panic-on-its-own-goroutine",
+      "old": "\t\tg.Go(func() (err error) {\n\t\t\tquotes[i], err = s.quote(ctx, symbol)\n\t\t\treturn err\n\t\t})",
+      "new": "\t\tdone := make(chan error, 1)\n\t\tgo func() {\n\t\t\tvar err error\n\t\t\tquotes[i], err = s.quote(ctx, symbol)\n\t\t\tdone <- err\n\t\t}()\n\t\tg.Go(func() error { return <-done })",
+      "why": "a panic in a batch ends the process"
+    },
+    {
+      "name": "place-is-lost",
+      "old": "\t\t\tdefer func() { <-s.slots }()\n\t\tdefault:",
+      "new": "\t\t\tdefer func() {\n\t\t\t\tif r.URL.Path != \"/quote/PANIC\" {\n\t\t\t\t\t<-s.slots\n\t\t\t\t}\n\t\t\t}()\n\t\tdefault:",
+      "why": "a panic keeps its place"
+    }
+  ]
+}
