@@ -104,7 +104,6 @@ func (g *grader) gradeMutant(ctx context.Context, u *Unit, m Mutant) result {
 		r.status, r.detail = statusFailed, "SURVIVED: "+m.Why
 	case len(out.tests) == 0 && !strings.Contains(out.output, "=== RUN"):
 		// It died in an init function or in TestMain, so no test judged it.
-		r.output = out.output
 		return specError(errors.New("the test binary failed before any test ran:\n" + out.output))
 	default:
 		r.detail = "killed by " + describe(out)
