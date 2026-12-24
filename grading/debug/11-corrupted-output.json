@@ -1,0 +1,27 @@
+{
+  "replace": {
+    "program.go": "solution/program.go"
+  },
+  "count": 2,
+  "timeout": "20s",
+  "fix": {
+    "original": {
+      "program.go": "program.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "solution/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "copies-the-name-only",
+      "old": "bytes.Clone(bytes.TrimSpace(value))",
+      "new": "bytes.TrimSpace(value)",
+      "why": "the values still point into the buffer"
+    },
+    {
+      "name": "one-copy-for-both",
+      "source": "one_copy.go.txt",
+      "why": "name and value share an array"
+    }
+  ]
+}

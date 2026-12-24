@@ -1,0 +1,89 @@
+package dispatch
+
+import (
+	"context"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+func TestCancellationEndsTheWorkers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		p := Start(ctx, 2, 10)
+		var ran atomic.Int32
+		for range 6 {
+			if !p.Submit(func() { time.Sleep(time.Second); ran.Add(1) }) {
+				t.Error("a job was refused although there is room")
+			}
+		}
+		synctest.Wait()
+		cancel()
+		time.Sleep(time.Minute)
+		if n := ran.Load(); n != 6 {
+			t.Errorf("%d of 6 accepted jobs ran", n)
+		}
+		if p.Submit(func() {}) {
+			t.Error("a job was accepted after the context had ended")
+		}
+		p.Stop()
+		p.Stop()
+	})
+}
+
+func TestStopWaitsForTheQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := Start(t.Context(), 1, 10)
+		var ran atomic.Int32
+		for range 5 {
+			p.Submit(func() { time.Sleep(time.Second); ran.Add(1) })
+		}
+		p.Stop()
+		if n := ran.Load(); n != 5 {
+			t.Errorf("%d of 5 jobs had run when Stop returned", n)
+		}
+	})
+}
+
+func TestSubmitDoesNotWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := Start(t.Context(), 1, 1)
+		start := time.Now()
+		p.Submit(func() { time.Sleep(time.Hour) })
+		synctest.Wait()
+		p.Submit(func() {})
+		if p.Submit(func() {}) || time.Since(start) != 0 {
+			t.Errorf("Submit with a full queue took %v, or accepted the job", time.Since(start))
+		}
+		p.Stop()
+	})
+}
+
+func TestSubmitAndStopOverlap(t *testing.T) {
+	for i := range 200 {
+		ctx, cancel := context.WithCancel(t.Context())
+		p := Start(ctx, 2, 4)
+		var accepted, ran atomic.Int32
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Go(func() {
+				for range 50 {
+					if p.Submit(func() { ran.Add(1) }) {
+						accepted.Add(1)
+					}
+				}
+			})
+		}
+		if i%2 == 0 {
+			cancel()
+		}
+		p.Stop()
+		wg.Wait()
+		cancel()
+		if a, r := accepted.Load(), ran.Load(); a != r {
+			t.Fatalf("%d jobs were accepted and %d ran", a, r)
+		}
+	}
+}

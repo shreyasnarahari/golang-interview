@@ -1,0 +1,58 @@
+package orderbook
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"testing"
+)
+
+// slowBook is an obvious and slow version of the contract.
+type slowBook struct{ waiting []Order }
+
+func (b *slowBook) place(o Order) []Trade {
+	var trades []Trade
+	for o.Amount > 0 {
+		best := -1
+		for i, w := range b.waiting { // in order of arrival, so the oldest wins a tie
+			if w.Side == o.Side || w.Amount == 0 {
+				continue
+			}
+			if o.Side == Buy && w.Price <= o.Price && (best < 0 || w.Price < b.waiting[best].Price) ||
+				o.Side == Sell && w.Price >= o.Price && (best < 0 || w.Price > b.waiting[best].Price) {
+				best = i
+			}
+		}
+		if best < 0 {
+			break
+		}
+		w := &b.waiting[best]
+		n := min(o.Amount, w.Amount)
+		if o.Side == Buy {
+			trades = append(trades, Trade{o.ID, w.ID, w.Price, n})
+		} else {
+			trades = append(trades, Trade{w.ID, o.ID, w.Price, n})
+		}
+		o.Amount -= n
+		w.Amount -= n
+	}
+	b.waiting = append(b.waiting, o)
+	return trades
+}
+
+func TestAgreesWithTheSlowVersion(t *testing.T) {
+	for seed := range uint64(200) {
+		rnd := rand.New(rand.NewPCG(seed, 0))
+		var fast Book
+		var slow slowBook
+		var log []string
+		for id := range 60 {
+			o := Order{ID: id, Side: Side(rnd.IntN(2)), Price: 95 + rnd.IntN(10), Amount: 1 + rnd.IntN(5)}
+			log = append(log, fmt.Sprintf("%+v", o))
+			got, want := fast.Place(o), slow.place(o)
+			if !slices.Equal(got, want) {
+				t.Fatalf("after the orders\n%s\ntrades = %+v; want %+v", log[max(0, len(log)-8):], got, want)
+			}
+		}
+	}
+}

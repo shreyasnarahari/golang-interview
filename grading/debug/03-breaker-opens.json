@@ -1,0 +1,28 @@
+{
+  "replace": {
+    "program.go": "solution/program.go"
+  },
+  "count": 2,
+  "timeout": "20s",
+  "fix": {
+    "original": {
+      "program.go": "program.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "solution/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "never-resets",
+      "old": "\t\tb.state, b.failures = closed, 0\n",
+      "new": "\t\tb.state = closed\n",
+      "why": "a success does not reset the count"
+    },
+    {
+      "name": "stuck-half-open",
+      "old": "if probe || b.failures >= b.threshold {",
+      "new": "if b.state == closed && b.failures >= b.threshold {",
+      "why": "after a bad probe nobody gets through any more"
+    }
+  ]
+}

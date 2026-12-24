@@ -1,0 +1,34 @@
+{
+  "replace": {
+    "program.go": "solution/program.go"
+  },
+  "count": 2,
+  "timeout": "20s",
+  "fix": {
+    "original": {
+      "program.go": "program.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "solution/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "drops-the-queue",
+      "old": "\t\tp.ended = true\n",
+      "new": "\t\tp.ended = true\n\t\tfor len(p.jobs) > 0 {\n\t\t\t<-p.jobs\n\t\t}\n",
+      "why": "accepted jobs are thrown away at the end"
+    },
+    {
+      "name": "checks-without-the-lock",
+      "old": "\tp.mu.Lock()\n\tdefer p.mu.Unlock()\n\tif p.ended {\n\t\treturn false\n\t}\n",
+      "new": "\tp.mu.Lock()\n\tended := p.ended\n\tp.mu.Unlock()\n\tif ended {\n\t\treturn false\n\t}\n",
+      "why": "a send can still hit the closed channel"
+    },
+    {
+      "name": "ignores-the-context",
+      "old": "stop := context.AfterFunc(ctx, p.end)",
+      "new": "stop := context.AfterFunc(ctx, func() {})",
+      "why": "only Stop ends the pool"
+    }
+  ]
+}

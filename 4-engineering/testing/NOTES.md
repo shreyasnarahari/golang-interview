@@ -35,7 +35,7 @@ A test that sleeps is slow and wrong at the same time: `time.Sleep` promises to 
 
 - Durably blocked means blocked on something that only the bubble itself can end: channels created in the bubble, `time.Sleep`, `WaitGroup.Wait`, `Cond.Wait`. **[documented]**
 - A goroutine that waits for a mutex, a system call or the network is **not** durably blocked, and the clock stops. Use `net.Pipe` instead of a real connection.
-- All goroutines must end before the bubble's function returns. If some are blocked for ever, the test fails. That is a free leak check.
+- When the bubble's function returns, its clock stops for good. **[documented]** Any goroutine that is still blocked then, or only asleep, fails the test. That is a free leak check.
 - `synctest.Wait` returns when all other goroutines in the bubble are durably blocked. It also orders their earlier writes before your next reads.
 - Time passing does **not** order memory. If you read a variable, sleep, and a timer then writes it, the race detector reports the pair. Use an atomic counter.
 

@@ -1,0 +1,48 @@
+package records
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"testing/iotest"
+)
+
+func TestLargeInput(t *testing.T) {
+	var in strings.Builder
+	const n = 5000
+	for i := range n {
+		fmt.Fprintf(&in, "# comment %d\n\n  name-%d :  value-%d  \n", i, i, i)
+	}
+	got, err := Parse(iotest.HalfReader(strings.NewReader(in.String())))
+	if err != nil || len(got) != n {
+		t.Fatalf("%d records, %v; want %d", len(got), err, n)
+	}
+	for i, r := range got {
+		if string(r.Name) != fmt.Sprint("name-", i) || string(r.Value) != fmt.Sprint("value-", i) {
+			t.Fatalf("record %d is %q: %q", i, r.Name, r.Value)
+		}
+	}
+}
+
+func TestRecordsAreIndependent(t *testing.T) {
+	got, err := Parse(strings.NewReader("a: 1\nb: 2\n"))
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%v, %v", got, err)
+	}
+	for i := range got {
+		_ = append(got[i].Name, "XXX"...)
+		got[i].Name[0] = '-'
+	}
+	if s := fmt.Sprintf("%s", got); s != "[{- 1} {- 2}]" {
+		t.Errorf("changing the names gave %s; want [{- 1} {- 2}]", s)
+	}
+}
+
+func TestErrors(t *testing.T) {
+	if _, err := Parse(strings.NewReader("a: 1\nnonsense\n")); err == nil || !strings.Contains(err.Error(), "line 2") {
+		t.Errorf("error = %v; want one for line 2", err)
+	}
+	if _, err := Parse(iotest.ErrReader(iotest.ErrTimeout)); err == nil {
+		t.Error("a read error was ignored")
+	}
+}

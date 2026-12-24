@@ -1,0 +1,74 @@
+package payments
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+func TestOneSuccessfulChargePerKey(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var charges atomic.Int32
+		s := New(func(amount int) (Receipt, error) {
+			n := charges.Add(1)
+			time.Sleep(time.Second)
+			return Receipt{fmt.Sprint("ch_", n), amount}, nil
+		})
+		var wg sync.WaitGroup
+		for i := range 10 {
+			wg.Go(func() {
+				time.Sleep(time.Duration(i) * 300 * time.Millisecond) // some during, some after
+				r, err := s.Pay("k", 100)
+				if err != nil || r != (Receipt{"ch_1", 100}) {
+					t.Errorf("request %d: %+v, %v; want the receipt of the only charge", i, r, err)
+				}
+			})
+		}
+		wg.Wait()
+		if n := charges.Load(); n != 1 {
+			t.Errorf("charged %d times; want 1", n)
+		}
+	})
+}
+
+func TestKeysDoNotWaitForEachOther(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := New(func(amount int) (Receipt, error) {
+			time.Sleep(time.Second)
+			return Receipt{"ch", amount}, nil
+		})
+		start := time.Now()
+		var wg sync.WaitGroup
+		for i := range 20 {
+			wg.Go(func() { _, _ = s.Pay(fmt.Sprint(i), 1) })
+		}
+		wg.Wait()
+		if d := time.Since(start); d != time.Second {
+			t.Errorf("20 payments with different keys took %v; want 1s", d)
+		}
+	})
+}
+
+func TestAFailedChargeMayBeRepeated(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		declined := errors.New("declined")
+		var charges atomic.Int32
+		s := New(func(amount int) (Receipt, error) {
+			time.Sleep(time.Second)
+			if charges.Add(1) == 1 {
+				return Receipt{}, declined
+			}
+			return Receipt{"ch", amount}, nil
+		})
+		if _, err := s.Pay("k", 5); !errors.Is(err, declined) {
+			t.Errorf("first attempt: %v; want %v", err, declined)
+		}
+		if r, err := s.Pay("k", 5); err != nil || r.ID != "ch" {
+			t.Errorf("second attempt: %+v, %v; want a receipt", r, err)
+		}
+	})
+}

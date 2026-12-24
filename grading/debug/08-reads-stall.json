@@ -1,0 +1,28 @@
+{
+  "replace": {
+    "program.go": "solution/program.go"
+  },
+  "count": 2,
+  "timeout": "20s",
+  "fix": {
+    "original": {
+      "program.go": "program.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "solution/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "key-by-key",
+      "old": "\ts.mu.RLock()\n\tvalues := maps.Clone(s.values)\n\ts.mu.RUnlock()\n\tenc := json.NewEncoder(w)\n\tfor key, value := range values {\n",
+      "new": "\ts.mu.RLock()\n\tkeys := maps.Clone(s.values)\n\ts.mu.RUnlock()\n\tenc := json.NewEncoder(w)\n\tfor key := range keys {\n\t\tvalue := s.Get(key)\n",
+      "why": "the lock is released between the keys, so a backup can have half of a change"
+    },
+    {
+      "name": "live-map",
+      "old": "values := maps.Clone(s.values)",
+      "new": "values := s.values\n\t_ = maps.Clone(values)",
+      "why": "the loop runs over the shared map"
+    }
+  ]
+}

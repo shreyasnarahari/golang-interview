@@ -1,0 +1,90 @@
+package configstore
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+type disk struct {
+	strings.Builder
+	onWrite func()
+}
+
+func (d *disk) Write(p []byte) (int, error) {
+	d.onWrite()
+	return d.Builder.Write(p)
+}
+
+func within(t *testing.T, what string, f func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); f() }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("%s waits for the backup", what)
+	}
+}
+
+func TestNobodyWaitsForTheDisk(t *testing.T) {
+	s := New()
+	s.SetAll(map[string]string{"a": "1", "b": "1", "c": "1"})
+	d := &disk{onWrite: func() {
+		within(t, "SetAll", func() { s.SetAll(map[string]string{"a": "2"}) })
+		within(t, "Get", func() { s.Get("a") })
+	}}
+	if err := s.Backup(d); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Both keys always change together, so a backup must have the same value for both.
+func TestBackupIsTheStateOfOneMoment(t *testing.T) {
+	s := New()
+	pair := func(i int) map[string]string {
+		out := make(map[string]string)
+		for k := range 20 {
+			out[strconv.Itoa(k)] = strconv.Itoa(i)
+		}
+		return out
+	}
+	s.SetAll(pair(0))
+	i := 0
+	for range 20 {
+		d := &disk{onWrite: func() { i++; s.SetAll(pair(i)) }}
+		if err := s.Backup(d); err != nil {
+			t.Fatal(err)
+		}
+		dec := json.NewDecoder(strings.NewReader(d.String()))
+		seen := make(map[string]int)
+		n := 0
+		for {
+			var kv [2]string
+			if err := dec.Decode(&kv); errors.Is(err, io.EOF) {
+				break
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			seen[kv[1]]++
+			n++
+		}
+		if n != 20 || len(seen) != 1 {
+			t.Fatalf("the backup has %d entries with the versions %v; want 20 entries of one version", n, seen)
+		}
+	}
+}
+
+func TestErrorsAreReported(t *testing.T) {
+	s := New()
+	s.SetAll(map[string]string{"a": "1"})
+	r, w := io.Pipe()
+	_ = r.CloseWithError(errors.New("disk full"))
+	if err := s.Backup(w); err == nil {
+		t.Error("Backup = nil although the disk is full")
+	}
+}

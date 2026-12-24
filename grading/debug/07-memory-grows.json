@@ -1,0 +1,28 @@
+{
+  "replace": {
+    "program.go": "solution/program.go"
+  },
+  "count": 2,
+  "timeout": "20s",
+  "fix": {
+    "original": {
+      "program.go": "program.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "solution/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "forgets-to-reorder",
+      "old": "\t\told.ends = ends\n\t\theap.Fix(&s.queue, old.index)\n",
+      "new": "\t\told.ends = ends\n",
+      "why": "the queue is no longer sorted after a Touch"
+    },
+    {
+      "name": "forgets-the-index",
+      "old": "\tq[i].index, q[j].index = i, j\n",
+      "new": "",
+      "why": "positions are wrong after a swap"
+    }
+  ]
+}

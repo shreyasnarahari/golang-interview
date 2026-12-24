@@ -1,0 +1,51 @@
+package limiter
+
+import (
+	"fmt"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+// Whatever the pauses are, eviction must not change what is allowed.
+func TestEvictionChangesNoAnswer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		with, without := New(5, time.Minute), New(5, time.Minute)
+		for i := range 600 {
+			time.Sleep(time.Duration(i%37) * time.Second)
+			with.EvictIdle(3 * time.Second)
+			for range i%7 + 1 {
+				if a, b := with.Allow("c"), without.Allow("c"); a != b {
+					t.Fatalf("step %d: Allow = %v; without eviction it is %v", i, a, b)
+				}
+			}
+		}
+	})
+}
+
+func TestIdleClientsAreForgottenInTheEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := New(5, time.Minute)
+		for i := range 100 {
+			for range 9 {
+				l.Allow(fmt.Sprint(i))
+			}
+		}
+		time.Sleep(time.Minute + time.Second)
+		l.Allow("active")
+		if n := l.EvictIdle(time.Second); n != 100 || l.Clients() != 1 {
+			t.Errorf("evicted %d clients and kept %d; want 100 and 1", n, l.Clients())
+		}
+	})
+}
+
+func TestMaxIdleStillCounts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := New(5, time.Second)
+		l.Allow("c")
+		time.Sleep(10 * time.Second)
+		if n := l.EvictIdle(time.Minute); n != 0 {
+			t.Error("a client was forgotten before maxIdle")
+		}
+	})
+}

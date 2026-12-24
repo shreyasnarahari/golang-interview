@@ -1,0 +1,103 @@
+package jobqueue
+
+import (
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func within(t *testing.T, what string, f func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); f() }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatalf("stuck: %s", what)
+	}
+}
+
+func TestFailingJobsDoNotStopTheQueue(t *testing.T) {
+	p := New(2)
+	var ran atomic.Int32
+	within(t, "2,000 failing jobs from 8 submitters", func() {
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				for range 250 {
+					if err := p.Submit(t.Context(), func() error { ran.Add(1); return errors.New("failed") }); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+		}
+		wg.Wait()
+		p.Shutdown()
+	})
+	if n, errs := ran.Load(), len(p.Errors()); n != 2000 || errs != 2000 {
+		t.Errorf("%d jobs ran and %d errors were kept; want 2000 and 2000", n, errs)
+	}
+}
+
+func TestErrorsWhileASubmitterWaits(t *testing.T) {
+	p := New(1)
+	release := make(chan struct{})
+	for range 2 {
+		_ = p.Submit(t.Context(), func() error { <-release; return nil })
+	}
+	go func() { _ = p.Submit(t.Context(), func() error { return nil }) }()
+	time.Sleep(10 * time.Millisecond)
+	within(t, "Errors while a submitter waits", func() { p.Errors() })
+	close(release)
+	within(t, "Shutdown", p.Shutdown)
+}
+
+// Every accepted job runs, and nobody sends to a closed channel.
+func TestShutdownUnderLoad(t *testing.T) {
+	for range 30 {
+		p := New(2)
+		var accepted, ran atomic.Int32
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				for {
+					err := p.Submit(t.Context(), func() error { ran.Add(1); return nil })
+					if errors.Is(err, ErrShutdown) {
+						return
+					}
+					accepted.Add(1)
+				}
+			})
+		}
+		time.Sleep(200 * time.Microsecond)
+		within(t, "Shutdown under load", p.Shutdown)
+		wg.Wait()
+		if a, r := accepted.Load(), ran.Load(); a != r {
+			t.Fatalf("%d jobs were accepted and %d ran", a, r)
+		}
+	}
+}
+
+func TestSubmitWaitsForRoom(t *testing.T) {
+	p := New(1)
+	release := make(chan struct{})
+	for range 2 {
+		_ = p.Submit(t.Context(), func() error { <-release; return nil })
+	}
+	var returned atomic.Bool
+	done := make(chan struct{})
+	go func() {
+		_ = p.Submit(t.Context(), func() error { return nil })
+		returned.Store(true)
+		close(done)
+	}()
+	time.Sleep(20 * time.Millisecond)
+	if returned.Load() {
+		t.Error("Submit returned although the queue was full")
+	}
+	close(release)
+	within(t, "the waiting Submit", func() { <-done })
+	p.Shutdown()
+}

@@ -1,0 +1,81 @@
+package breaker
+
+import (
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+var errTimeout = errors.New("timeout")
+
+func failing() error { return errTimeout }
+func working() error { return nil }
+
+func TestOpensAfterFailuresInARow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := New(3, time.Minute)
+		for i := range 3 {
+			if err := b.Do(failing); !errors.Is(err, errTimeout) {
+				t.Fatalf("call %d: %v; want the error of the call", i, err)
+			}
+		}
+		time.Sleep(time.Minute - 1)
+		if err := b.Do(working); !errors.Is(err, ErrOpen) {
+			t.Errorf("before the end of the pause: %v; want ErrOpen", err)
+		}
+	})
+}
+
+func TestSuccessesResetTheCount(t *testing.T) {
+	b := New(3, time.Minute)
+	for i := range 20 {
+		_, _ = b.Do(failing), b.Do(failing)
+		if err := b.Do(working); err != nil {
+			t.Fatalf("round %d: %v after two failures; the threshold is 3 in a row", i, err)
+		}
+	}
+}
+
+func TestASingleProbe(t *testing.T) {
+	for name, result := range map[string]error{"success": nil, "failure": errTimeout} {
+		synctest.Test(t, func(t *testing.T) {
+			b := New(2, time.Minute)
+			_, _ = b.Do(failing), b.Do(failing)
+			time.Sleep(time.Minute)
+			var arrived, refused atomic.Int32
+			var wg sync.WaitGroup
+			for range 50 {
+				wg.Go(func() {
+					err := b.Do(func() error {
+						arrived.Add(1)
+						time.Sleep(time.Second)
+						return result
+					})
+					if errors.Is(err, ErrOpen) {
+						refused.Add(1)
+					}
+				})
+			}
+			wg.Wait()
+			if a, r := arrived.Load(), refused.Load(); a != 1 || r != 49 {
+				t.Errorf("%s: %d calls arrived and %d were refused; want 1 and 49", name, a, r)
+			}
+			err := b.Do(working)
+			if result == nil && err != nil {
+				t.Errorf("after a good probe: %v; want nil", err)
+			}
+			if result != nil {
+				if !errors.Is(err, ErrOpen) {
+					t.Errorf("after a bad probe: %v; want ErrOpen", err)
+				}
+				time.Sleep(time.Minute)
+				if err := b.Do(working); err != nil {
+					t.Errorf("after a second pause: %v; want nil", err)
+				}
+			}
+		})
+	}
+}

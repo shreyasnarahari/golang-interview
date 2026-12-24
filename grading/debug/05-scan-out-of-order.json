@@ -1,0 +1,28 @@
+{
+  "replace": {
+    "program.go": "solution/program.go"
+  },
+  "count": 2,
+  "timeout": "20s",
+  "fix": {
+    "original": {
+      "program.go": "program.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "solution/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "decodes-the-old-way",
+      "old": "binary.BigEndian.Uint64(b[16:]) ^ signBit",
+      "new": "binary.BigEndian.Uint64(b[16:])",
+      "why": "the bit is flipped only on the way in"
+    },
+    {
+      "name": "uses-the-distance",
+      "old": "uint64(k.Time)^signBit)",
+      "new": "uint64(max(k.Time, -k.Time)))",
+      "why": "the sign is lost"
+    }
+  ]
+}

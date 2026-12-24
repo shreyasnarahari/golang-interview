@@ -1,0 +1,18 @@
+{
+  "replace": {
+    "program.go": "solution/program.go",
+    "escape.go": "solution/escape.go",
+    "labels.go": "solution/labels.go"
+  },
+  "count": 2,
+  "timeout": "20s",
+  "fix": {
+    "original": {
+      "program.go": "program.go.txt",
+      "escape.go": "escape.go.txt",
+      "labels.go": "labels.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "solution/regression_test.go"
+  }
+}

@@ -1,0 +1,77 @@
+package lineserver
+
+import (
+	"bufio"
+	"io"
+	"net"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+const limit = 64 << 10
+
+func dial(t *testing.T, s *Server) (net.Conn, *bufio.Reader) {
+	t.Helper()
+	client, conn := net.Pipe()
+	done := make(chan struct{})
+	go func() { defer close(done); _ = s.ServeConn(conn) }()
+	_ = client.SetDeadline(time.Now().Add(10 * time.Second))
+	t.Cleanup(func() { _ = client.Close(); <-done })
+	return client, bufio.NewReader(client)
+}
+
+func ask(t *testing.T, c net.Conn, r *bufio.Reader, line, want string) {
+	t.Helper()
+	go func() { _, _ = c.Write([]byte(line + "\n")) }()
+	got, err := r.ReadString('\n')
+	if err != nil || strings.TrimSuffix(got, "\n") != want {
+		t.Errorf("answer to %.40q = %.60q, %v; want %.40q", line, got, err, want)
+	}
+}
+
+func TestCommands(t *testing.T) {
+	s := New()
+	c, r := dial(t, s)
+	ask(t, c, r, "SET a 1", "OK")
+	ask(t, c, r, "GET a", "1")
+	ask(t, c, r, "GET b", "")
+	ask(t, c, r, "NOPE", "ERR unknown command")
+	go func() { _, _ = c.Write([]byte("GET a\nSET a 2\nGET a\n")) }()
+	for _, want := range []string{"1\n", "OK\n", "2\n"} {
+		if got, err := r.ReadString('\n'); got != want {
+			t.Errorf("answer = %q, %v; want %q", got, err, want)
+		}
+	}
+}
+
+func TestTheLongestLineWorks(t *testing.T) {
+	c, r := dial(t, New())
+	value := strings.Repeat("x", limit-len("SET a \n"))
+	ask(t, c, r, "SET a "+value, "OK")
+	ask(t, c, r, "GET a", value)
+	ask(t, c, r, "SET a "+value+"x", "ERR line too long")
+	if _, err := r.ReadByte(); err == nil {
+		t.Error("the connection is still open after a line that was too long")
+	}
+}
+
+func TestMemoryIsBounded(t *testing.T) {
+	c, r := dial(t, New())
+	go func() { _, _ = io.Copy(io.Discard, r) }()
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	chunk := make([]byte, 1<<20)
+	for range 64 {
+		if _, err := c.Write(chunk); err != nil {
+			break // the server hung up, as it should
+		}
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if grown := int64(after.HeapAlloc) - int64(before.HeapAlloc); grown > 4<<20 {
+		t.Errorf("one line without an end uses %d MiB", grown>>20)
+	}
+}

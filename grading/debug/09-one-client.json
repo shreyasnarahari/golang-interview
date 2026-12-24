@@ -1,0 +1,34 @@
+{
+  "replace": {
+    "program.go": "solution/program.go"
+  },
+  "count": 2,
+  "timeout": "20s",
+  "fix": {
+    "original": {
+      "program.go": "program.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "solution/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "hangs-up-silently",
+      "old": "\t\t\t_, _ = fmt.Fprintln(conn, \"ERR line too long\")\n",
+      "new": "",
+      "why": "the client is not told why"
+    },
+    {
+      "name": "reads-on",
+      "old": "\t\t\t_, _ = fmt.Fprintln(conn, \"ERR line too long\")\n\t\t\treturn err\n",
+      "new": "\t\t\t_, _ = fmt.Fprintln(conn, \"ERR line too long\")\n\t\t\tcontinue\n",
+      "why": "the rest of the long line is treated as commands"
+    },
+    {
+      "name": "limit-too-small",
+      "old": "const maxLine = 64 << 10",
+      "new": "const maxLine = 64<<10 - 1",
+      "why": "a line of the maximum length is refused"
+    }
+  ]
+}

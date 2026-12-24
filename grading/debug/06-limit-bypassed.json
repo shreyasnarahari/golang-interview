@@ -1,0 +1,28 @@
+{
+  "replace": {
+    "program.go": "solution/program.go"
+  },
+  "count": 2,
+  "timeout": "20s",
+  "fix": {
+    "original": {
+      "program.go": "program.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "solution/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "never-forgets",
+      "old": "if now.Sub(b.lastSeen) > maxIdle && l.refilled(b, now) >= l.limit {",
+      "new": "if now.Sub(b.lastSeen) > maxIdle && l.refilled(b, now) > l.limit {",
+      "why": "the memory grows for ever"
+    },
+    {
+      "name": "nearly-full",
+      "old": "l.refilled(b, now) >= l.limit {",
+      "new": "l.refilled(b, now) >= l.limit-1 {",
+      "why": "forgets a client that lacks one request"
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+package sessions
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"runtime"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+func heapInUse() uint64 {
+	var m runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&m)
+	return m.HeapAlloc
+}
+
+func TestMemoryDependsOnTheSessions(t *testing.T) {
+	s := New(time.Hour)
+	for i := range 100 {
+		s.Touch(fmt.Sprint(i))
+	}
+	before := heapInUse()
+	for i := range 200_000 {
+		s.Touch(fmt.Sprint(i % 100))
+	}
+	if after := heapInUse(); after > before+1<<20 {
+		t.Errorf("200,000 calls for 100 users left %d KiB behind", (after-before)>>10)
+	}
+	if n := s.Active(); n != 100 {
+		t.Errorf("Active = %d; want 100", n)
+	}
+}
+
+func TestSessionsEndInTheRightOrder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := New(100 * time.Second)
+		ends := make(map[string]time.Time)
+		rnd := rand.New(rand.NewPCG(1, 2))
+		for i := range 2000 {
+			user := fmt.Sprint(rnd.IntN(60))
+			s.Touch(user)
+			ends[user] = time.Now().Add(100 * time.Second)
+			time.Sleep(time.Duration(rnd.IntN(10)) * time.Second)
+			want := 0
+			for _, end := range ends {
+				if end.After(time.Now()) {
+					want++
+				}
+			}
+			if got := s.Active(); got != want {
+				t.Fatalf("step %d: Active = %d; want %d", i, got, want)
+			}
+		}
+		time.Sleep(100 * time.Second)
+		if n := s.Active(); n != 0 {
+			t.Errorf("Active = %d after all have ended; want 0", n)
+		}
+	})
+}
+
+func TestTouchStaysFast(t *testing.T) {
+	const users = 100_000
+	s := New(time.Hour)
+	for i := range users {
+		s.Touch(fmt.Sprint(i))
+	}
+	start := time.Now()
+	for i := range 2000 {
+		s.Touch(fmt.Sprint(i))
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("2,000 calls with %d sessions took %v; Touch must not look at all of them", users, d)
+	}
+}

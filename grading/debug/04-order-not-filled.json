@@ -1,0 +1,28 @@
+{
+  "replace": {
+    "program.go": "solution/program.go"
+  },
+  "count": 2,
+  "timeout": "20s",
+  "fix": {
+    "original": {
+      "program.go": "program.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "solution/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "newest-first",
+      "old": "waiting.Price >= o.Price })",
+      "new": "waiting.Price > o.Price })",
+      "why": "among equal prices the newest comes first"
+    },
+    {
+      "name": "one-side-only",
+      "old": "b.sells = insert(b.sells, o, func(waiting Order) bool { return waiting.Price <= o.Price })",
+      "new": "b.sells = append(b.sells, o)",
+      "why": "the sell orders are still in order of arrival"
+    }
+  ]
+}

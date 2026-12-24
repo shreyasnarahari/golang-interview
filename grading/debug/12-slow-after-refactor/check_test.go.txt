@@ -1,0 +1,38 @@
+package report
+
+import (
+	"bytes"
+	"io"
+	"testing"
+	"time"
+)
+
+func TestOutput(t *testing.T) {
+	var out bytes.Buffer
+	err := Write(&out, []Event{
+		{time.Unix(0, 0), "api", "tab\there", map[string]string{"z": "1", "a": "line\nbreak", "m\\": ""}},
+		{time.Unix(3600, 0), "", "", nil},
+	})
+	want := "1970-01-01T00:00:00Z\tapi\ttab\\there\ta=line\\nbreak\tm\\\\=\tz=1\n1970-01-01T01:00:00Z\t\t\n"
+	if got := out.String(); err != nil || got != want {
+		t.Errorf("Write wrote\n%q, %v; want\n%q", got, err, want)
+	}
+}
+
+func TestBytesForEachEvent(t *testing.T) {
+	events := make([]Event, 200)
+	for i := range events {
+		events[i] = Event{time.Unix(int64(i), 0), "api", "request served",
+			map[string]string{"zone": "eu-1", "method": "GET", "status": "200"}}
+	}
+	result := testing.Benchmark(func(b *testing.B) {
+		for b.Loop() {
+			_ = Write(io.Discard, events)
+		}
+	})
+	per := result.AllocedBytesPerOp() / int64(len(events))
+	t.Logf("%d bytes for each event", per)
+	if per > 1200 {
+		t.Errorf("%d bytes for each event; want at most 1200", per)
+	}
+}

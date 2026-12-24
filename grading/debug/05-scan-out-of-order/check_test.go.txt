@@ -1,0 +1,45 @@
+package keys
+
+import (
+	"bytes"
+	"cmp"
+	"math"
+	"math/rand/v2"
+	"testing"
+)
+
+func compare(a, b Key) int {
+	return cmp.Or(cmp.Compare(a.Tenant, b.Tenant), cmp.Compare(a.Sensor, b.Sensor), cmp.Compare(a.Time, b.Time))
+}
+
+func TestByteOrderIsKeyOrder(t *testing.T) {
+	small := []uint64{0, 1, 255, 256, math.MaxUint64}
+	times := []int64{math.MinInt64, math.MinInt64 + 1, -256, -255, -1, 0, 1, 255, 256, math.MaxInt64}
+	random := func() Key {
+		k := Key{small[rand.IntN(len(small))], small[rand.IntN(len(small))], times[rand.IntN(len(times))]}
+		if rand.IntN(2) == 0 {
+			k.Time = int64(rand.Uint64())
+		}
+		return k
+	}
+	for range 20_000 {
+		a, b := random(), random()
+		ea, eb := Append(nil, a), Append(nil, b)
+		if got, want := bytes.Compare(ea, eb), compare(a, b); got != want {
+			t.Fatalf("bytes of %+v and %+v compare as %d; want %d", a, b, got, want)
+		}
+		if len(ea) != Size || Decode(ea) != a {
+			t.Fatalf("Decode(Append(%+v)) = %+v, %d bytes", a, Decode(ea), len(ea))
+		}
+	}
+}
+
+func TestAppendKeepsThePrefixAndDoesNotAllocate(t *testing.T) {
+	if got := Append([]byte("x"), Key{Time: -1}); got[0] != 'x' || Decode(got[1:]).Time != -1 {
+		t.Errorf("Append changed what was in dst: %q", got)
+	}
+	buf := make([]byte, 0, Size)
+	if n := testing.AllocsPerRun(100, func() { buf = Append(buf[:0], Key{1, 2, -3}) }); n != 0 {
+		t.Errorf("%v allocations; want 0", n)
+	}
+}
