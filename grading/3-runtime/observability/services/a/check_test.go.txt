@@ -1,0 +1,93 @@
+package a
+
+import (
+	"fmt"
+	"runtime"
+	"runtime/metrics"
+	"sync"
+	"testing"
+	"time"
+)
+
+// original holds the lock during the whole request.
+type original struct {
+	mu   sync.Mutex
+	keys map[string][]byte
+}
+
+func (s *original) Sign(user, message string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.keys[user] == nil {
+		s.keys[user] = derive(user)
+	}
+	return sign(s.keys[user], message)
+}
+
+const workers, requests = 4, 400
+
+func contention(request func(user, message string) string) (waited float64, elapsed time.Duration) {
+	read := func() float64 {
+		s := []metrics.Sample{{Name: "/sync/mutex/wait/total:seconds"}}
+		metrics.Read(s)
+		return s[0].Value.Float64()
+	}
+	before, start := read(), time.Now()
+	var wg sync.WaitGroup
+	for w := range workers {
+		wg.Go(func() {
+			for i := range requests {
+				request(fmt.Sprint(w), fmt.Sprint(i))
+			}
+		})
+	}
+	wg.Wait()
+	return read() - before, time.Since(start)
+}
+
+func TestUsersDoNotWaitForEachOther(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(4))
+	oldWait, oldTime := contention((&original{keys: make(map[string][]byte)}).Sign)
+	s := New()
+	wait, elapsed := contention(s.Sign)
+	t.Logf("original: %.3fs waiting for the lock, %v in total; yours: %.3fs, %v", oldWait, oldTime, wait, elapsed)
+	if wait > oldWait/4 {
+		t.Errorf("goroutines waited %.3fs for locks; want at most a quarter of %.3fs", wait, oldWait)
+	}
+	for w := range workers {
+		if n := s.Count(fmt.Sprint(w)); n != requests {
+			t.Errorf("Count(%d) = %d; want %d", w, n, requests)
+		}
+	}
+}
+
+func TestSignatures(t *testing.T) {
+	s := New()
+	want := sign(derive("ann"), "hello")
+	if got := s.Sign("ann", "hello"); got != want {
+		t.Errorf("Sign = %s; want %s", got, want)
+	}
+	if s.Sign("bob", "hello") == want || s.Sign("ann", "hello!") == want {
+		t.Error("different users or messages have the same signature")
+	}
+	if n := s.Count("nobody"); n != 0 {
+		t.Errorf("Count(nobody) = %d; want 0", n)
+	}
+}
+
+func TestOneUserFromManyGoroutines(t *testing.T) {
+	s := New()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 50 {
+				s.Sign("ann", "x")
+				s.Count("ann")
+			}
+		})
+	}
+	wg.Wait()
+	if n := s.Count("ann"); n != 400 {
+		t.Errorf("Count = %d; want 400", n)
+	}
+}

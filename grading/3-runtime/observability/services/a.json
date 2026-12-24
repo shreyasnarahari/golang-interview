@@ -1,0 +1,20 @@
+{
+  "replace": {
+    "a.go": "../../solution/services/a/a.go"
+  },
+  "count": 2,
+  "fix": {
+    "original": {
+      "a.go": "a.go.txt"
+    },
+    "check": "check_test.go.txt"
+  },
+  "mutants": [
+    {
+      "name": "derives-every-time",
+      "old": "\ts.mu.Lock()\n\tdefer s.mu.Unlock()\n\tkey, ok := s.keys[user]\n",
+      "new": "\tkey, ok := s.keys[user]\n",
+      "why": "the lock is not held for the counter"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "replace": {
+    "b.go": "../../solution/services/b/b.go"
+  },
+  "count": 2,
+  "fix": {
+    "original": {
+      "b.go": "b.go.txt"
+    },
+    "check": "check_test.go.txt"
+  },
+  "mutants": [
+    {
+      "name": "stays-registered",
+      "old": "\t\ts.leave(product, client)\n",
+      "new": "\t\t_ = s.leave\n",
+      "why": "a client that has gone is still in the map"
+    }
+  ]
+}

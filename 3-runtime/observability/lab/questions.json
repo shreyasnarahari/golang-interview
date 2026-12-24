@@ -1,0 +1,76 @@
+{
+  "questions": [
+    {
+      "id": "problem-a",
+      "ask": "What is wrong with service a?",
+      "choices": [
+        "lock contention",
+        "goroutine leak",
+        "allocation and GC assists",
+        "slow system calls"
+      ]
+    },
+    {
+      "id": "problem-b",
+      "ask": "What is wrong with service b?",
+      "choices": [
+        "lock contention",
+        "goroutine leak",
+        "allocation and GC assists",
+        "slow system calls"
+      ]
+    },
+    {
+      "id": "problem-c",
+      "ask": "What is wrong with service c?",
+      "choices": [
+        "lock contention",
+        "goroutine leak",
+        "allocation and GC assists",
+        "slow system calls"
+      ]
+    },
+    {
+      "id": "view-a",
+      "ask": "Which profile leads you to the line in service a?",
+      "choices": [
+        "cpu profile",
+        "heap profile (inuse_space)",
+        "allocs profile (alloc_space)",
+        "goroutine profile",
+        "goroutineleak profile",
+        "mutex profile"
+      ]
+    },
+    {
+      "id": "view-b",
+      "ask": "Which profile leads you to the line in service b?",
+      "choices": [
+        "cpu profile",
+        "heap profile (inuse_space)",
+        "allocs profile (alloc_space)",
+        "goroutine profile",
+        "goroutineleak profile",
+        "mutex profile"
+      ]
+    },
+    {
+      "id": "view-c",
+      "ask": "Which profile leads you to the line in service c?",
+      "choices": [
+        "cpu profile",
+        "heap profile (inuse_space)",
+        "allocs profile (alloc_space)",
+        "goroutine profile",
+        "goroutineleak profile",
+        "mutex profile"
+      ]
+    },
+    {
+      "id": "leaks-listed-b",
+      "ask": "After 500 requests to service b: how many of its goroutines does the goroutineleak profile list?",
+      "unit": "goroutines",
+      "abs": 5
+    }
+  ]
+}

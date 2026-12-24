@@ -1,0 +1,59 @@
+package c
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"testing"
+)
+
+func orders(n int) []Order {
+	out := make([]Order, n)
+	for i := range out {
+		out[i] = Order{i, fmt.Sprint("customer ", i), i*7 - 3}
+	}
+	return out
+}
+
+func TestOutput(t *testing.T) {
+	for _, n := range []int{0, 1, 5000} {
+		var want, got bytes.Buffer
+		for _, o := range orders(n) {
+			fmt.Fprintf(&want, "%d;%s;%d\n", o.ID, o.Customer, o.Cents)
+		}
+		if err := Export(&got, orders(n)); err != nil || got.String() != want.String() {
+			t.Errorf("the export of %d orders is wrong (%v)", n, err)
+		}
+	}
+}
+
+func TestMemoryPerExport(t *testing.T) {
+	list := orders(20_000)
+	result := testing.Benchmark(func(b *testing.B) {
+		for b.Loop() {
+			_ = Export(io.Discard, list)
+		}
+	})
+	// The original needs about 4 MiB.
+	if n := result.AllocedBytesPerOp(); n > 256<<10 {
+		t.Errorf("an export of %d orders allocates %d KiB; want at most 256", len(list), n>>10)
+	}
+}
+
+type fullDisk struct{ calls int }
+
+func (d *fullDisk) Write([]byte) (int, error) {
+	d.calls++
+	return 0, errors.New("disk full")
+}
+
+func TestErrors(t *testing.T) {
+	d := new(fullDisk)
+	if err := Export(d, orders(50_000)); err == nil {
+		t.Error("Export = nil although nothing could be written")
+	}
+	if d.calls != 1 {
+		t.Errorf("%d writes; want no more after the first error", d.calls)
+	}
+}

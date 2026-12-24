@@ -1,0 +1,62 @@
+{
+  "replace": {
+    "slowtrace.go": "../solution/build/slowtrace.go"
+  },
+  "count": 2,
+  "mutants": [
+    {
+      "name": "saves-everything",
+      "old": "if time.Since(start) >= r.o.Threshold {",
+      "new": "if time.Since(start) >= 0 {",
+      "why": "fast requests are saved too"
+    },
+    {
+      "name": "no-interval",
+      "old": " || !r.last.IsZero() && now.Sub(r.last) < r.o.Interval {",
+      "new": " {",
+      "why": "every slow request is saved"
+    },
+    {
+      "name": "check-then-act",
+      "old": "\tr.last, r.busy = now, true\n",
+      "new": "\tr.mu.Unlock()\n\ttime.Sleep(5 * time.Millisecond)\n\tr.mu.Lock()\n\tr.last, r.busy = now, true\n",
+      "why": "many requests pass the check before the first one is noted"
+    },
+    {
+      "name": "request-waits",
+      "old": "\tr.saving.Go(func() {\n",
+      "new": "\tdefer r.saving.Wait()\n\tr.saving.Go(func() {\n",
+      "why": "the slow request waits for Save as well"
+    },
+    {
+      "name": "saves-overlap",
+      "old": "r.closed || r.busy ||",
+      "new": "r.closed ||",
+      "why": "a second Save starts while the first is running"
+    },
+    {
+      "name": "close-does-not-wait",
+      "old": "\tr.saving.Wait()\n",
+      "new": "",
+      "why": "Close returns in the middle of a Save"
+    },
+    {
+      "name": "stays-on",
+      "old": "\tr.flight.Stop()\n",
+      "new": "",
+      "why": "the recording goes on after Close"
+    },
+    {
+      "name": "forgets-the-name",
+      "old": "\ttrace.Log(context.Background(), \"slow request\", name) // marks the place in the trace\n",
+      "new": "\t_ = context.Background\n",
+      "why": "the trace does not say which request it was"
+    },
+    {
+      "name": "swallows-the-panic",
+      "old": "\tdefer func() { // also after a panic, which goes on by itself\n",
+      "new": "\tdefer func() {\n\t\t_ = recover()\n",
+      "why": "the caller never learns about a panic"
+    }
+  ]
+}

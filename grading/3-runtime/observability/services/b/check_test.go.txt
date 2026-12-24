@@ -1,0 +1,112 @@
+package b
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"runtime"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+// The bubble fails the test if a goroutine is left at the end.
+func TestNothingIsLeft(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := New()
+		gone := errors.New("client went away")
+		var wg sync.WaitGroup
+		for i := range 50 {
+			wg.Go(func() {
+				ctx, cancel := context.WithTimeoutCause(t.Context(), time.Duration(i+1)*time.Second, gone)
+				defer cancel()
+				if _, err := s.Wait(ctx, "tea"); !errors.Is(err, gone) {
+					t.Errorf("error = %v; want %v", err, gone)
+				}
+			})
+		}
+		wg.Wait()
+	})
+}
+
+func TestMemoryDoesNotGrow(t *testing.T) {
+	s := New()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	inUse := func() uint64 {
+		var m runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&m)
+		return m.HeapAlloc
+	}
+	before := inUse()
+	for i := range 20_000 {
+		_, _ = s.Wait(ctx, fmt.Sprint(i))
+	}
+	if after := inUse(); after > before+1<<20 {
+		t.Errorf("20,000 clients that have gone left %d KiB behind", (after-before)>>10)
+	}
+	runtime.KeepAlive(s)
+}
+
+func TestEverybodyGetsTheNextPriceOfTheirProduct(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := New()
+		s.Publish("coffee", 1) // before anybody waits
+		var wg sync.WaitGroup
+		for i := range 10 {
+			product, want := "coffee", 5
+			if i%2 == 0 {
+				product, want = "tea", 7
+			}
+			wg.Go(func() {
+				if got, err := s.Wait(t.Context(), product); got != want || err != nil {
+					t.Errorf("Wait(%s) = %d, %v; want %d", product, got, err, want)
+				}
+			})
+		}
+		synctest.Wait()
+		for i := range 100 { // others must not push out what they wait for
+			s.Publish("milk", i)
+		}
+		s.Publish("coffee", 5)
+		s.Publish("coffee", 6)
+		s.Publish("tea", 7)
+		wg.Wait()
+	})
+}
+
+func TestPublishDuringWait(t *testing.T) {
+	s := New()
+	var clients, publisher sync.WaitGroup
+	stop := make(chan struct{})
+	publisher.Go(func() {
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				s.Publish("coffee", i)
+			}
+		}
+	})
+	for range 8 {
+		clients.Go(func() {
+			last := -1
+			for range 200 {
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				p, err := s.Wait(ctx, "coffee")
+				cancel()
+				if err != nil || p < last {
+					t.Errorf("Wait = %d, %v; want a price after %d", p, err, last)
+					return
+				}
+				last = p
+			}
+		})
+	}
+	clients.Wait()
+	close(stop)
+	publisher.Wait()
+}

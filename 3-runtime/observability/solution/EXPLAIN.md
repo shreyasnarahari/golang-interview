@@ -1,0 +1,7 @@
+# Answers: observability
+
+1. The requests are waiting and not computing, and a CPU profile counts only what runs. An execution trace shows for each goroutine how long it waited and for what: the network, a lock, a channel, or a CPU. The block and mutex profiles are cheaper and answer a part of it.
+2. No. It lists only goroutines that are blocked on something unreachable, which can be proved. A goroutine that waits on a channel in a global map or in a list of subscribers is reachable, and therefore not listed, even if nobody will ever send. Look at the number of goroutines over time, and at the ordinary goroutine profile.
+3. Whether it is turned on. The mutex profile is off unless the program calls `runtime.SetMutexProfileFraction`. The metric `/sync/mutex/wait/total:seconds` is always there and answers the question whether it is worth it.
+4. Every request takes more than a second. So a trace is written for each of them, at the worst moment: CPU time, memory and disk space for thousands of nearly identical files. One per minute contains the same information. The check for the interval must be one step with the decision, because all these requests end at the same time.
+5. Information: the stacks and the command line show the names of internal functions, paths and flags, and a heap profile shows the structure of the program. And availability: anybody can start a CPU profile or a trace for 30 seconds, again and again. Both cost CPU time and memory, so it is a cheap way to slow the service down.

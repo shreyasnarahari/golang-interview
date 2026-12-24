@@ -1,0 +1,20 @@
+{
+  "replace": {
+    "c.go": "../../solution/services/c/c.go"
+  },
+  "count": 2,
+  "fix": {
+    "original": {
+      "c.go": "c.go.txt"
+    },
+    "check": "check_test.go.txt"
+  },
+  "mutants": [
+    {
+      "name": "forgets-to-flush",
+      "old": "\treturn out.Flush()\n",
+      "new": "\treturn nil\n",
+      "why": "the end of the export is missing"
+    }
+  ]
+}
