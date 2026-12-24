@@ -7,14 +7,14 @@
 ---
 
 ## 🏢 Why Amazon Asks Go
-AWS builds container services (ECS/EKS), the AWS Lambda Go runtime, and cloud microservices in Go. This file currently contains one deep dive: a production-grade **retry function with exponential backoff and full jitter** for throttled AWS API calls (`429`/`503`), including **context-aware cancellation and deadlines**. Topics like concurrent S3 chunked uploaders and `errgroup` fan-out are common in AWS-flavored loops but are not covered here yet.
+AWS builds container services (ECS/EKS), the AWS Lambda Go runtime, and cloud microservices in Go. This file currently contains one deep dive: a **retry function with exponential backoff and full jitter** for throttled AWS API calls (`429`/`503`), including **context-aware cancellation and deadlines**. Topics like concurrent S3 chunked uploaders and `errgroup` fan-out are common in AWS-flavored loops but are not covered here yet.
 
 ---
 
 ## 📌 Question 1: Exponential Backoff with Full Jitter Retry Algorithm
 
 ### Question
-Write an production-grade HTTP/AWS API client retry function in Go implementing **Exponential Backoff with Full Jitter** to mitigate thundering herd problems when AWS endpoints return `429 Too Many Requests` or `503 Service Unavailable`.
+Write an HTTP/AWS API client retry function in Go implementing **Exponential Backoff with Full Jitter** to mitigate thundering herd problems when AWS endpoints return `429 Too Many Requests` or `503 Service Unavailable`.
 
 ### Detailed Solution & Complete Code
 

@@ -3,7 +3,7 @@
 Build a miniature Redis-like TCP server. This capstone exercises everything
 from the concurrency tier in one place: `net` listeners, goroutine-per-
 connection serving, protocol parsing, shared state behind a mutex, graceful
-shutdown driven by `context`, and production-grade observability
+shutdown driven by `context`, and observability
 (`net/http/pprof` + atomic counters).
 
 This is a classic "real interview" shape: it is small enough to finish in

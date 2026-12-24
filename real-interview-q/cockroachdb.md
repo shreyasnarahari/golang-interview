@@ -16,6 +16,8 @@ Write a high-performance binary encoder in Go that serializes composite primary 
 
 ### Detailed Solution & Complete Code
 
+> **Known defect.** This solution does not satisfy: *keys with negative timestamps sort in order, and encoding a key as shown in `main` does not allocate on the heap*. Finding out why is an exercise.
+
 ```go
 package main
 

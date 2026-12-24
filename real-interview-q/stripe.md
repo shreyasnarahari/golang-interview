@@ -16,6 +16,8 @@ Write an Idempotent API Middleware in Go that prevents double-charge payment ope
 
 ### Detailed Solution & Complete Code
 
+> **Known defect.** This solution does not satisfy: *one charge per idempotency key when requests arrive concurrently*. Finding out why is an exercise.
+
 ```go
 package main
 

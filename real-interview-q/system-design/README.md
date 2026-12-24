@@ -22,7 +22,7 @@ Three Go-centric system-design walkthroughs for senior backend/infrastructure in
 Each walkthrough has a buildable single-node companion in `../../capstones/`:
 
 - [capstones/rate-limiter](../../capstones/rate-limiter/) — token bucket + sliding window, the single-node version of the distributed limiter.
-- [capstones/job-queue](../../capstones/job-queue/) — worker pool with retries and graceful shutdown, the single-node version of the scheduler.
+- [capstones/job-queue](../../capstones/job-queue/) — worker pool with backpressure and graceful shutdown, the in-process core of the scheduler (no retries, no persistence).
 - [capstones/kv-store](../../capstones/kv-store/) — in-memory store with TTL, the storage half of the cache service.
 
 Implement the capstone first, then use the walkthrough to practice scaling it out loud.

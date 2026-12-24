@@ -16,6 +16,8 @@ Design a simplified in-memory Limit Order Book in Go supporting concurrent buy/s
 
 ### Detailed Solution & Complete Code
 
+> **Known defect.** This solution does not satisfy: *price priority, meaning that an incoming order always trades with the best available price first*. Finding out why is an exercise.
+
 ```go
 package main
 

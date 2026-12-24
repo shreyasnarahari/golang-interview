@@ -16,6 +16,8 @@ Implement a Circuit Breaker state machine in Go (`Closed` $\rightarrow$ `Open` $
 
 ### Detailed Solution & Complete Code
 
+> **Known defect.** This solution does not satisfy: *only a limited number of probe requests pass in the half-open state, and old failures do not count forever*. Finding out why is an exercise.
+
 ```go
 package main
 

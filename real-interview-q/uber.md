@@ -111,6 +111,8 @@ Design a Worker Pool in Go that processes incoming ride dispatch jobs. The pool 
 
 ### Detailed Solution & Complete Code
 
+> **Known defect.** This solution does not satisfy: *workers stop when the context is cancelled, and `Submit` is safe to call after `Stop`*. Finding out why is an exercise.
+
 ```go
 package main
 

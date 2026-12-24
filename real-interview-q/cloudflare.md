@@ -117,6 +117,8 @@ Write a lock-free or low-lock Fan-In Event Aggregator in Go that merges multiple
 
 ### Detailed Solution & Code
 
+> **Known defect.** This solution does not satisfy: *a slow consumer does not block fast producers*. Finding out why is an exercise.
+
 ```go
 package main
 

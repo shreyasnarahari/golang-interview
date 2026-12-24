@@ -77,7 +77,7 @@ Job record: `{id, queue, type, payload, state, attempts, max_attempts, run_at, l
 
 ## 6. Go-Specific Deep Dives
 
-- The single-node version is [capstones/job-queue](../../capstones/job-queue/): an in-process queue with a worker pool, retries, and graceful shutdown. Walk through it end to end.
+- The single-node version is [capstones/job-queue](../../capstones/job-queue/): an in-process queue with a worker pool, backpressure, and graceful shutdown. It does not retry failed jobs. Walk through it end to end.
 - **Worker pool:** fixed N goroutines ranging over a jobs channel; size N from downstream capacity, not guesswork. See the worker-pool and fan-out patterns in [core-topics/06](../../core-topics/06-goroutines-channels-concurrency/) and [core-topics/07](../../core-topics/07-concurrency-patterns-sync-package/).
 - **Graceful shutdown:** `signal.NotifyContext` catches SIGTERM; stop accepting new jobs, cancel the root `context`, workers finish the in-flight job and ACK it, `sync.WaitGroup` waits for drain before exit. Cancellation must reach the *handler* — the whole tree is covered in [core-topics/08](../../core-topics/08-context-cancellation-timeouts/).
 - **Per-attempt timeouts:** wrap each attempt in `context.WithTimeout`; a hung handler must not hold a worker forever.

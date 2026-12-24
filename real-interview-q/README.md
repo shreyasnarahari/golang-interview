@@ -1,6 +1,6 @@
 # Real Company Go Interview Questions & Solutions Index 🏢
 
-This directory contains company-specific Go interview question banks, architecture deep dives, gotcha code snippets, and complete working solutions organized by top engineering companies.
+This directory contains company-specific Go interview question banks, architecture deep dives, gotcha code snippets, and example solutions, organized by company. The complete programs compile and run, but that does not make them correct: seven of them carry a **Known defect** note that names a requirement they fail.
 
 > **Scope & attribution**: These are **company-flavored** question banks. Questions are inspired by each company's public engineering stack (open-source projects, engineering blogs, conference talks) and by **candidate reports** of interview loops — they are *not* verbatim transcripts of actual interviews, and inclusion here does not mean a company endorses or currently asks a given question. Use them to practice the domains each company is known for, not as leaked question lists.
 
@@ -39,13 +39,3 @@ Go-centric system-design walkthroughs for senior rounds — requirements, archit
 | **LRU Cache Service** | Hit ratio vs memory ceiling; lock contention vs consistency | [system-design/lru-cache-service.md](system-design/lru-cache-service.md) |
 
 See [system-design/README.md](system-design/README.md) for the full index and interview strategy.
-
----
-
-## 📊 80/20 Priority & Frequency Matrix
-
-| Priority | Core Topic | Frequency | Target Roles |
-|---|---|---|---|
-| 🔴 **P1 (Do First)** | Data Types, Slice/Map Internals, Structs & Interfaces, Defer/Panic | 60% of all Go screens | Software Engineer, Backend, Infrastructure |
-| 🟡 **P2 (Week 2)** | Goroutines & Channels, `sync` Package, Context, Errors, Generics | 25% of senior screens | Distributed Systems, Cloud-Native, Platform |
-| 🟢 **P3 (Senior)** | GMP Scheduler Model, Tri-Color GC, Escape Analysis, `pprof`, `unsafe` | 15% specialized rounds | Staff Engineer, Systems Architect, HFT |

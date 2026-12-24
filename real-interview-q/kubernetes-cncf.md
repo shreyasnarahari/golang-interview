@@ -16,6 +16,8 @@ Write a idiomatic Kubernetes Controller reconciliation loop pattern in Go using 
 
 ### Detailed Solution & Complete Code
 
+> **Known defect.** This solution does not satisfy: *the backoff between retries grows exponentially, and no goroutines are left after shutdown*. Finding out why is an exercise.
+
 ```go
 package main
 

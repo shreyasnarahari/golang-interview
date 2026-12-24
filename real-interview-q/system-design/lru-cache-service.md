@@ -81,7 +81,7 @@ Hash each node into ~150 virtual points on a `uint32` ring (sorted slice, binary
 
 ## 7. Go-Specific Deep Dives
 
-- The storage half of this design is [capstones/kv-store](../../capstones/kv-store/): in-memory maps with TTL and benchmarks proving the memory ceiling.
+- The storage half of this design is [capstones/kv-store](../../capstones/kv-store/): an in-memory map with TTL and a sweeper. It has no memory ceiling and no eviction policy: adding them is this design.
 - **`container/list` mechanics:** be able to write the `Get` (lookup, `MoveToFront`) and `Set` (insert or update, then evict `Back` while over capacity) paths without notes. Doubly-linked lists trade CPU cache locality for O(1) reorder — fine at cache-node scale.
 - **`sync.Map` vs sharded `RWMutex`:** know the two cases `sync.Map` wins (write-once-read-many, disjoint keys) and why eviction metadata disqualifies it — [core-topics/07](../../core-topics/07-concurrency-patterns-sync-package/).
 - **GC and escape analysis:** keep values as `[]byte` and avoid interface-typed values in the hot path; every interface box is a potential allocation — [core-topics/05](../../core-topics/05-pointers-memory-allocation-escape-analysis/).

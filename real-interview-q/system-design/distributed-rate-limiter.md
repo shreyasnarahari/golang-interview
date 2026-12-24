@@ -83,7 +83,7 @@ Token bucket state per key in Redis: hash `rl:{key}` = `{tokens, last_refill_ms}
 
 ## 7. Go-Specific Deep Dives
 
-- The single-node version is [capstones/rate-limiter](../../capstones/rate-limiter/): a token bucket guarded by `sync.Mutex` with an injectable clock for deterministic tests. Be ready to write it on a whiteboard.
+- The single-node version is [capstones/rate-limiter](../../capstones/rate-limiter/): a token bucket guarded by `sync.Mutex`. Its tests are deterministic because they run on the virtual clock of `testing/synctest`. Be ready to write it on a whiteboard.
 - **Sharded map for in-memory buckets:** one `map[string]*bucket` behind a single `RWMutex` convoys under write contention. Shard by `fnv(key) % nShards` (32–256 shards), one `Mutex` per shard. Maps are never safe for concurrent access — see [core-topics/02](../../core-topics/02-arrays-slices-maps-internals/) and the mutex trade-offs in [core-topics/07](../../core-topics/07-concurrency-patterns-sync-package/).
 - **`sync/atomic` for fixed-window counters:** `atomic.Int64.Add(1)` beats a mutex for a single hot counter; know the false-sharing caveat — pad adjacent counters to separate cache lines.
 - **Lazy refill, no per-key goroutines:** compute elapsed time on each `Allow` call instead of running a ticker per key; a ticker per key is a goroutine-and-timer leak at scale ([core-topics/06](../../core-topics/06-goroutines-channels-concurrency/)).
