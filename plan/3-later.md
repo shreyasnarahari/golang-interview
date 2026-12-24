@@ -215,7 +215,7 @@ Replaces module 13.
 - **Build:** a zero-copy record reader over a byte slice, with a safe public API. Then a cgo wrapper around a small C library that batches calls.
 - **Checks:** fuzzing with `-race` and `-asan`, plus a test that no returned view outlives its buffer.
 - **Gate:** benchmarks justify the `unsafe` version, or the learner recommends not using it. Both are valid answers.
-- **Afterwards:** delete `core-topics/`.
+- **Afterwards:** delete `core-topics/`. Reflection and struct tags are covered by `1-language/methods-interfaces` already.
 
 ### C4. Additions to existing units
 

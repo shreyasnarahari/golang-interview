@@ -22,6 +22,10 @@ import (
 // The tests that need a real process start this test binary again, as the service.
 func TestMain(m *testing.M) {
 	if os.Getenv("QUOTES_CHILD") != "" {
+		go func() { // the pipe ends when the parent does, also if that crashes
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			os.Exit(3)
+		}()
 		os.Exit(Main(os.Args[1:], os.Stdout, os.Stderr))
 	}
 	m.Run()

@@ -3,7 +3,7 @@
 - **Branch:** `stage-2-skill-path`
 - **Depends on:** Stage 1 exit gate ([1-now.md](1-now.md))
 - **Next stage:** [3-later.md](3-later.md)
-- **Status:** not started
+- **Status:** done, on local `main`, not pushed. See "Handoff out" at the end.
 
 This stage replaces short recall exercises with units where the learner writes, debugs, race-tests, profiles and explains real components. It is the largest stage. It is split into parts A–G, and each part can be its own session.
 
@@ -368,11 +368,11 @@ go run ./tools/grade -solutions -count 100  # no flakes
 make labs                                   # every lab answer key still true
 ```
 
-- [ ] All units in parts B, C, E, F and G meet the unit checklist.
-- [ ] All 12 debug programs behave as described.
-- [ ] `core-topics/` contains only module 13, waiting for Stage 3.
-- [ ] A cold read-through from `README.md` works: every link and command is valid in a fresh clone.
-- [ ] One unit was attempted using only its stub and notes, without the solution, and passed. Record which.
+- [x] All units in parts B, C, E, F and G meet the unit checklist.
+- [x] All 12 debug programs behave as described.
+- [x] `core-topics/` contains only module 13, waiting for Stage 3.
+- [x] A cold read-through from `README.md` works: every link and command is valid in a fresh clone.
+- [ ] One unit was attempted using only its stub and notes, without the solution, and passed. Record which. *Not done.* Whoever wrote the solutions cannot do this. It needs a learner, or a session that has not seen them. Stage 3, part E asks for the same.
 
 ---
 
@@ -380,26 +380,26 @@ make labs                                   # every lab answer key still true
 
 Update this whenever a session stops.
 
-- [ ] A. Structure and tools. Commit:
-- [ ] B. Testing. Commit:
-- [ ] C1. lifetimes. Commit:
-- [ ] C2. channels-select. Commit:
-- [ ] C3. sync-atomics. Commit:
-- [ ] C4. context. Commit:
-- [ ] C5. memory-model. Commit:
-- [ ] D. debug. Commit:
-- [ ] E1. allocation. Commit:
-- [ ] E2. scheduler-netpoller. Commit:
-- [ ] E3. gc. Commit:
-- [ ] E4. observability. Commit:
-- [ ] E5. profiling. Commit:
-- [ ] F. http-service. Commit:
-- [ ] G1. values-memory. Commit:
-- [ ] G2. methods-interfaces. Commit:
-- [ ] G3. failure. Commit:
-- [ ] G4. generics-iterators. Commit:
+- [x] A. Structure and tools. Commit: `24b069d` (moves), `b46d48e`
+- [x] B. Testing. Commit: `f9623ca`
+- [x] C1. lifetimes. Commit: `1155146`
+- [x] C2. channels-select. Commit: `a5b5177`
+- [x] C3. sync-atomics. Commit: `0aafe9f`
+- [x] C4. context. Commit: `5f1d96c`
+- [x] C5. memory-model. Commit: `012cd3f`
+- [x] D. debug. Commit: `82093a6`
+- [x] E1. allocation. Commit: `2070afc`
+- [x] E2. scheduler-netpoller. Commit: `9dcd326`
+- [x] E3. gc. Commit: `7c3656e`
+- [x] E4. observability. Commit: `87aa185`
+- [x] E5. profiling. Commit: `530fadc`
+- [x] F. http-service. Commit: `8e82450`
+- [x] G1. values-memory. Commit: `8d6d1ba`
+- [x] G2. methods-interfaces. Commit: `11d9941`
+- [x] G3. failure. Commit: `ce0d74b`
+- [x] G4. generics-iterators. Commit: `54ffb6e`
 
-**Notes for the next session:**
+**Notes for the next session:** see "Handoff out". The work was done in one session, on 2026-12-24 and 25.
 
 ---
 
@@ -407,11 +407,43 @@ Update this whenever a session stops.
 
 Stage 3 reads this section first.
 
-- **Finished on / final commit:**
-- **Exit gate output (paste the summary lines):**
-- **Totals:** units ___, mutants ___, labs ___, debug programs ___
+- **Finished on / final commit:** 2026-12-25, branch `stage-2-skill-path`. The last change of code is @@COMMIT@@; this section was filled in after it.
+- **Exit gate output,** with go1.27.5 on linux/amd64:
+
+  ```
+  make ci                                exit 0, 5m47s
+    grade: 52 units, 0 failing solutions, 288 mutants, 288 killed, 0 survivors, 0 spec errors, 23 broken programs
+    mdcheck: 22 programs run, 0 failed, 100 fragments skipped, 0 broken links
+    make labs: 7 answer keys, 0 answers out of date
+  make soak (solutions 100 times)        @@SOAK@@
+  ```
+
+- **Totals:** 16 units (`grade` counts each part of a unit), 288 mutants, 7 labs and quizzes with 72 questions, 12 programs in `debug/` and 11 more broken programs inside the units.
 - **Changes from this plan, and why:**
+  - *`grading/` instead of `grade.json` beside the exercises,* by decision of the owner. `grading/P.json` says how the directory `P` is graded, and `grading/P/` has the hidden checks, whole-file mutants and pristine copies of broken programs. Answer keys of labs are `grading/P.key.json`. So the unit template has no `mutants/` and no `grade.json`.
+  - *All topics of `notes-from-review.md` are covered,* by decision of the owner. That file says where.
+  - *`debug/01` and `10` are used by `sync-atomics` and `context`.* Units without a broken program of their own have a `debug/README.md` that points to a fitting one in `debug/`: `values-memory` 11, `methods-interfaces` 09, `failure` 03, `generics-iterators` 04, `http-service` 02 and 09.
+  - *The runtime units have `lab/` and `fix/`* where the others have `drill/` and `debug/`. `observability` has `services/`. The four mutants per unit are counted over all of its parts.
+  - *The litmus drill and two quizzes run through `tools/lab`.* A question can be answered by a measurement or, if none is possible, by the key. The measurement then still checks the evidence, such as the race reports.
+  - *E2, one gate in numbers:* measured from the time at which a request was *due*. Measured from the time at which it was sent, the problem is invisible.
+  - *E3, collection counts:* `/gc/scan/heap:bytes` is the gate, as planned, and the texts say that it is no measure of the cost.
+  - *E5, "no other benchmark worse by more than 5%":* the learner shows this with `benchstat`. The grader allows 40%, because it shares the machine with other work.
+  - *PGO* saved 47% on the small program, because that program is nothing but interface calls. `solution/PGO.md` says why nobody should expect that elsewhere.
+  - *E1, the count for `append`:* 9 allocations for 1,000 elements. The first arrays are on the stack now.
+  - *`make try`, `tests`, `debug`, `predict`, `measure` and `check`* replace `make exercise` and `make capstone`.
+  - *CI* runs `make check-repo` and `make grade` as two parallel jobs. Together they are `make ci`. The nightly soak runs one job per level.
 - **Units weaker than the checklist asks, and what is missing:**
-- **Components worth reusing in Stage 3:** `group` (C1), `Cache` (C3), slow-request recorder (E4), HTTP shutdown sequence (F), and:
-- **Tool changes since Stage 1:**
+  - Nobody has worked through a unit without knowing the solution. The wording of the contracts is therefore untested on a reader.
+  - The labs of `gc`, `scheduler-netpoller` and `observability` have been measured on one machine (8 CPUs, WSL2). The tolerances are wide, but a machine with 2 CPUs has not been tried.
+  - `internal/claims/` covers the statements that can be tested cheaply. Statements about history ("since Go 1.x") rely on the release notes that they link to.
+- **Components worth reusing in Stage 3:** `group` (C1), `Cache` (C3), slow-request recorder (E4), HTTP shutdown sequence (F), and: `fetch` (C4) with its layered time limits, `batcher` (C2) for group commits, `logline` (E1), `transaction` (G3), and the way in which `http-service/build/process_test.go` starts the test binary as a real process, so that the grader's overlay applies to it.
+- **Tool changes since Stage 1:** `grade` finds specs in `grading/`, and has `-tests`, `-debug`, `-hints` and `-min-mutants`. A spec can have `fix` (a broken program with a hidden check, a regression test and a report), `pass` (the learner writes the tests), `repeat` (several processes) and `noRace`. New: `lab`, `newunit`, and link checking in `mdcheck`.
+- **New traps worth knowing:**
+  - **Time passing in a `synctest` bubble orders nothing.** A read before a timer's write is a race. Use an atomic.
+  - **The clock of a bubble stops when its main function returns.** Goroutines that only sleep then count as leaked.
+  - **`&x` in a branch moves `x` to the heap for every call,** also for those that do not take the branch.
+  - **`go vet` and `golangci-lint` see stubs.** Tests of code that panics look unreachable to them, see `.golangci.yml`.
+  - **Measure before you write a number down.** At least ten figures and four symptoms in this stage were wrong at first and were corrected by running them.
 - **Open questions for the owner:**
+  - `grading/` is visible to anybody who looks. Is that enough, or should the answers be on a branch of their own?
+  - The labs take about 50 seconds of `make ci`. If CI becomes too slow, they could run at night only.

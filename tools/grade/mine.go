@@ -186,7 +186,7 @@ func (g *grader) mineRegression(ctx context.Context, w io.Writer, u *Unit) (stat
 	out, err := g.try(ctx, u, nil, true)
 	switch e, ok := errors.AsType[*buildError](err); {
 	case ok:
-		fail("%s", e)
+		fail("%s", indent(e.Error(), "        ")[8:])
 	case err != nil:
 		return statusSpecError, err
 	case out.failed:

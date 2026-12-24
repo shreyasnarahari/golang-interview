@@ -202,6 +202,12 @@ func TestDebugRejectsAnIncompleteRepair(t *testing.T) {
 	)
 }
 
+func TestDebugAsksForARegressionTest(t *testing.T) {
+	t.Parallel()
+	_, out := grade(t, "-debug", "toothless") // its directory has no test
+	wantLines(t, out, "FAIL there is no test yet")
+}
+
 func TestTestsModeScoresTheLearnersTests(t *testing.T) {
 	t.Parallel()
 	if code, out := grade(t, "-unit", "tester"); code != 0 {

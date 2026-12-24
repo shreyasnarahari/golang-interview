@@ -24,7 +24,15 @@ type suite struct {
 // because a mutant that does not compile proves nothing about the suite.
 type buildError struct{ output string }
 
-func (e *buildError) Error() string { return "does not compile:\n" + e.output }
+func (e *buildError) Error() string {
+	if e.output == noTests {
+		return noTests
+	}
+	return "does not compile:\n" + e.output
+}
+
+// noTests is the output of a package without tests, which go test accepts.
+const noTests = "there is no test yet"
 
 // build compiles the unit's suite with the files of o swapped in, and with -race
 // unless the spec says otherwise.
@@ -64,7 +72,7 @@ func (u *Unit) build(ctx context.Context, tmp string, o overlay) (*suite, error)
 	}
 	// go test -c succeeds without writing a binary when there are no tests.
 	if _, err := os.Stat(s.bin); err != nil {
-		return nil, &buildError{"the package has no tests"}
+		return nil, &buildError{noTests}
 	}
 	return s, nil
 }

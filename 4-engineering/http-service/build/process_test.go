@@ -43,6 +43,9 @@ func start(t *testing.T, args ...string) *process {
 	}, args...)...)
 	p.cmd.Env = append(os.Environ(), "QUOTES_CHILD=1")
 	p.cmd.Stderr = p.stderr
+	if _, err := p.cmd.StdinPipe(); err != nil { // stays open as long as this process lives
+		t.Fatal(err)
+	}
 	out, err := p.cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
