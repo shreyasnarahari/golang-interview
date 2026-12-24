@@ -13,7 +13,7 @@ import (
 
 func TestTokenBucketBurstThenDeny(t *testing.T) {
 	tb := NewTokenBucket(5, time.Minute)
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		if !tb.Allow("user-1") {
 			t.Fatalf("request %d should be allowed within burst of 5", i+1)
 		}
@@ -25,7 +25,7 @@ func TestTokenBucketBurstThenDeny(t *testing.T) {
 
 func TestTokenBucketRefillsOverTime(t *testing.T) {
 	tb := NewTokenBucket(5, 40*time.Millisecond)
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		tb.Allow("k")
 	}
 	if tb.Allow("k") {
@@ -39,8 +39,10 @@ func TestTokenBucketRefillsOverTime(t *testing.T) {
 
 func TestTokenBucketPerKeyIndependence(t *testing.T) {
 	tb := NewTokenBucket(2, time.Minute)
-	if !tb.Allow("a") || !tb.Allow("a") {
-		t.Fatal("first two requests for a should be allowed")
+	for i := range 2 {
+		if !tb.Allow("a") {
+			t.Fatalf("request %d for a should be allowed", i+1)
+		}
 	}
 	if tb.Allow("a") {
 		t.Fatal("a's bucket should be exhausted")
@@ -57,16 +59,14 @@ func TestTokenBucketConcurrentHammering(t *testing.T) {
 	tb := NewTokenBucket(rate, time.Minute)
 	var allowed atomic.Int64
 	var wg sync.WaitGroup
-	for g := 0; g < 100; g++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := 0; i < 20; i++ {
+	for range 100 {
+		wg.Go(func() {
+			for range 20 {
 				if tb.Allow("hot-key") {
 					allowed.Add(1)
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if got := allowed.Load(); got != rate {
@@ -96,7 +96,7 @@ func TestTokenBucketEvictIdle(t *testing.T) {
 
 func TestSlidingWindowBurstThenDeny(t *testing.T) {
 	sw := NewSlidingWindow(5, time.Minute)
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		if !sw.Allow("user-1") {
 			t.Fatalf("request %d should be allowed within limit of 5", i+1)
 		}
@@ -108,8 +108,10 @@ func TestSlidingWindowBurstThenDeny(t *testing.T) {
 
 func TestSlidingWindowRefillsOverTime(t *testing.T) {
 	sw := NewSlidingWindow(2, 80*time.Millisecond)
-	if !sw.Allow("k") || !sw.Allow("k") {
-		t.Fatal("first two requests should be allowed")
+	for i := range 2 {
+		if !sw.Allow("k") {
+			t.Fatalf("request %d should be allowed", i+1)
+		}
 	}
 	if sw.Allow("k") {
 		t.Fatal("limit should be reached")
@@ -142,16 +144,14 @@ func TestSlidingWindowConcurrentHammering(t *testing.T) {
 	sw := NewSlidingWindow(limit, time.Minute)
 	var allowed atomic.Int64
 	var wg sync.WaitGroup
-	for g := 0; g < 100; g++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := 0; i < 10; i++ {
+	for range 100 {
+		wg.Go(func() {
+			for range 10 {
 				if sw.Allow("hot-key") {
 					allowed.Add(1)
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if got := allowed.Load(); got != limit {

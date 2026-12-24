@@ -16,7 +16,7 @@ func ZeroCopyStringToBytes(s string) []byte {
 // GetStructFieldTag retrieves the 'json' tag of a struct field by name.
 func GetStructFieldTag(structObj any, fieldName string) string {
 	t := reflect.TypeOf(structObj)
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	if field, ok := t.FieldByName(fieldName); ok {

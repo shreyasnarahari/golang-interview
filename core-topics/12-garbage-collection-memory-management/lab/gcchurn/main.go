@@ -24,7 +24,7 @@ func main() {
 func churn() {
 	const allocations = 100_000
 	var keep []byte
-	for i := 0; i < allocations; i++ {
+	for i := range allocations {
 		buf := make([]byte, 1024)
 		buf[0] = byte(i)
 		keep = buf

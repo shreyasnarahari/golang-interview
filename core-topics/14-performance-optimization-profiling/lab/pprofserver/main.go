@@ -10,7 +10,7 @@ import (
 
 func burnCPU(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256([]byte("seed"))
-	for i := 0; i < 2_000_000; i++ {
+	for range 2_000_000 {
 		sum = sha256.Sum256(sum[:])
 	}
 	fmt.Fprintf(w, "digest: %x\n", sum[:8])
@@ -18,7 +18,7 @@ func burnCPU(w http.ResponseWriter, r *http.Request) {
 
 func churnMemory(w http.ResponseWriter, r *http.Request) {
 	var kept [][]byte
-	for i := 0; i < 200_000; i++ {
+	for i := range 200_000 {
 		kept = append(kept, []byte(fmt.Sprintf("payload-%d", i)))
 	}
 	fmt.Fprintf(w, "allocated %d buffers\n", len(kept))

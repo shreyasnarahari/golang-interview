@@ -20,9 +20,7 @@ func main() {
 	stop := time.After(4 * time.Second)
 	var wg sync.WaitGroup
 	for range 4 * runtime.NumCPU() {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			sum := 0
 			for {
 				select {
@@ -33,7 +31,7 @@ func main() {
 					sum++
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }

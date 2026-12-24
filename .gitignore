@@ -20,3 +20,6 @@ coverage.out
 
 # Generated artifacts
 anki.tsv
+
+# Pinned tools installed by `make tools`
+/.bin/

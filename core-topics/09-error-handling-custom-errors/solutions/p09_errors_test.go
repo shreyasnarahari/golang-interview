@@ -34,8 +34,7 @@ func TestNilError(t *testing.T) {
 		t.Fatal("Expected errors.Is(nil, ErrNotFound) to be false")
 	}
 
-	var valErr *ValidationError
-	if errors.As(err, &valErr) {
+	if _, ok := errors.AsType[*ValidationError](err); ok {
 		t.Fatal("Expected errors.As(nil, &valErr) to be false")
 	}
 }

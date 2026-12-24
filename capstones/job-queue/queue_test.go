@@ -16,7 +16,7 @@ func TestAllJobsProcessed(t *testing.T) {
 
 	var count atomic.Int64
 	const n = 100
-	for i := 0; i < n; i++ {
+	for i := range n {
 		err := p.Submit(context.Background(), func(ctx context.Context) error {
 			count.Add(1)
 			return nil
@@ -45,7 +45,7 @@ func TestErrorsCollected(t *testing.T) {
 
 	errBoom := errors.New("boom")
 	const n = 10
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if err := p.Submit(context.Background(), func(ctx context.Context) error {
 			return errBoom
 		}); err != nil {
@@ -75,7 +75,7 @@ func TestGracefulDrain(t *testing.T) {
 
 	var completed atomic.Int64
 	const n = 10
-	for i := 0; i < n; i++ {
+	for i := range n {
 		err := p.Submit(context.Background(), func(ctx context.Context) error {
 			time.Sleep(20 * time.Millisecond)
 			completed.Add(1)
@@ -206,11 +206,9 @@ func TestConcurrentSubmitAndShutdown(t *testing.T) {
 
 	var processed atomic.Int64
 	var wg sync.WaitGroup
-	for g := 0; g < 8; g++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := 0; i < 50; i++ {
+	for range 8 {
+		wg.Go(func() {
+			for range 50 {
 				err := p.Submit(context.Background(), func(ctx context.Context) error {
 					processed.Add(1)
 					return nil
@@ -219,7 +217,7 @@ func TestConcurrentSubmitAndShutdown(t *testing.T) {
 					t.Errorf("Submit: %v", err)
 				}
 			}
-		}()
+		})
 	}
 
 	shutdownDone := make(chan error, 1)
@@ -250,7 +248,7 @@ func TestNoGoroutineLeak(t *testing.T) {
 	before := runtime.NumGoroutine()
 
 	p := New(4)
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		if err := p.Submit(context.Background(), func(ctx context.Context) error {
 			return nil
 		}); err != nil {

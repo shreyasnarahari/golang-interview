@@ -75,8 +75,8 @@ func main() {
 
 // classify derives the module tag (m01..m15) and difficulty tag from the path.
 func classify(path string) (module, difficulty string) {
-	parts := strings.Split(filepath.ToSlash(path), "/")
-	for _, p := range parts {
+	parts := strings.SplitSeq(filepath.ToSlash(path), "/")
+	for p := range parts {
 		if len(p) > 3 && p[2] == '-' && p[0] >= '0' && p[0] <= '9' {
 			module = "m" + p[:2]
 		}

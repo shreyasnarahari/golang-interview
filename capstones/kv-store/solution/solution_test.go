@@ -138,12 +138,12 @@ func TestConcurrentAccess(t *testing.T) {
 	defer s.Stop()
 
 	var wg sync.WaitGroup
-	for g := 0; g < 8; g++ {
+	for g := range 8 {
 		wg.Add(1)
 		go func(g int) {
 			defer wg.Done()
 			key := fmt.Sprintf("key-%d", g%4)
-			for i := 0; i < 50; i++ {
+			for i := range 50 {
 				switch i % 5 {
 				case 0:
 					s.Set(key, "plain")
@@ -160,15 +160,13 @@ func TestConcurrentAccess(t *testing.T) {
 		}(g)
 	}
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for i := 0; i < 20; i++ {
+	wg.Go(func() {
+		for range 20 {
 			if err := s.Snapshot(io.Discard); err != nil {
 				t.Errorf("Snapshot: %v", err)
 			}
 		}
-	}()
+	})
 
 	wg.Wait()
 }

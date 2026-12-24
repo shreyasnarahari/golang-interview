@@ -218,9 +218,7 @@ type Sweeper struct {
 // interval until Stop is called.
 func NewSweeper(l IdleEvictor, interval, maxIdle time.Duration) *Sweeper {
 	s := &Sweeper{done: make(chan struct{})}
-	s.wg.Add(1)
-	go func() {
-		defer s.wg.Done()
+	s.wg.Go(func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
@@ -231,7 +229,7 @@ func NewSweeper(l IdleEvictor, interval, maxIdle time.Duration) *Sweeper {
 				return
 			}
 		}
-	}()
+	})
 	return s
 }
 

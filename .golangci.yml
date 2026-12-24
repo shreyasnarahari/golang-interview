@@ -1,19 +1,21 @@
+version: "2"
+
 run:
   timeout: 5m
 
 linters:
-  enable:
-    - errcheck
-    - govet
-    - ineffassign
-    - staticcheck
-    - unused
-
-issues:
-  # Exercise stubs intentionally panic until the learner implements them;
-  # don't fail the lint run on that teaching scaffold.
-  exclude-rules:
-    - path: core-topics/.*/exercises/
-      linters:
-        - staticcheck
-        - unused
+  # errcheck, govet, ineffassign, staticcheck and unused.
+  default: standard
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      # An unimplemented stub only panics, so the state it declares for the
+      # learner is not used yet.
+      - path: core-topics/[^/]+/exercises/
+        linters: [unused]
+      # For the same reason staticcheck treats everything after the first call
+      # into a stub as unreachable, and reports values that "are never used".
+      - path: (core-topics/[^/]+/exercises|capstones/[^/]+)/[^/]+_test\.go
+        linters: [staticcheck]
+        text: "SA400(6|8):"

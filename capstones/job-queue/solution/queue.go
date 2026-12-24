@@ -67,7 +67,7 @@ func New(workers int) *Pool {
 		jobCancel: cancel,
 	}
 	p.workers.Add(workers)
-	for i := 0; i < workers; i++ {
+	for range workers {
 		go p.work()
 	}
 	go func() {

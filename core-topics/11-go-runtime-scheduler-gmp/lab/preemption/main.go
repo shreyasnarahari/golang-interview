@@ -14,7 +14,7 @@ func main() {
 	runtime.GOMAXPROCS(1)
 
 	go func() {
-		for {
+		for { //nolint:staticcheck // SA5002: the lab needs a loop with no preemption points of its own
 		}
 	}()
 

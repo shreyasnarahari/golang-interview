@@ -140,7 +140,7 @@ func TestPingPong(t *testing.T) {
 		t.Fatalf("PING = %q, want %q", got, "+PONG")
 	}
 	// Lowercase commands must also work; keep-alive across many round trips.
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		if got := do(t, conn, r, "ping"); got != "+PONG" {
 			t.Fatalf("ping #%d = %q, want %q", i, got, "+PONG")
 		}
@@ -207,7 +207,7 @@ func TestConcurrentClients(t *testing.T) {
 	const opsPerClient = 25
 
 	var wg sync.WaitGroup
-	for c := 0; c < clients; c++ {
+	for c := range clients {
 		wg.Add(1)
 		go func(c int) {
 			defer wg.Done()
@@ -220,7 +220,7 @@ func TestConcurrentClients(t *testing.T) {
 			r := bufio.NewReader(conn)
 
 			key := fmt.Sprintf("key-%d", c)
-			for i := 0; i < opsPerClient; i++ {
+			for i := range opsPerClient {
 				want := fmt.Sprintf("value-%d-%d", c, i)
 				if err := sendCmd(conn, "SET "+key+" "+want); err != nil {
 					t.Errorf("client %d SET write: %v", c, err)

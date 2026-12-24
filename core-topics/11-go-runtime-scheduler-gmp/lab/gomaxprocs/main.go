@@ -24,11 +24,9 @@ func measure(procs int, workers int) time.Duration {
 	var wg sync.WaitGroup
 	start := time.Now()
 	for range workers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_ = busy(iterations)
-		}()
+		})
 	}
 	wg.Wait()
 	return time.Since(start)

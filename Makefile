@@ -9,10 +9,19 @@
 # make capstone C=rate-limiter  run a capstone's acceptance tests (red until implemented)
 # make mdcheck        compile-check complete Go programs embedded in markdown
 # make anki           export question banks to anki.tsv (Anki-importable deck)
-# make lint           golangci-lint (if installed)
+# make tools          install the pinned linter and vulnerability checker in .bin/
+# make lint           golangci-lint
+# make vuln           govulncheck
 # make ci             everything CI runs
 
-.PHONY: build test race vet fmt exercise capstone mdcheck anki lint ci
+.PHONY: build test race vet fmt exercise capstone mdcheck anki tools lint vuln ci
+
+# Tool versions are pinned here and nowhere else. CI installs them with
+# `make tools`. They are not `tool` directives in go.mod, because golangci-lint
+# would add several hundred indirect dependencies to a module that has none.
+GOLANGCI_LINT_VERSION := v2.16.0
+GOVULNCHECK_VERSION   := v1.11.0
+TOOLS := $(CURDIR)/.bin
 
 build:
 	go build ./...
@@ -43,8 +52,16 @@ mdcheck:
 anki:
 	go run ./tools/ankiexport
 
+tools:
+	GOBIN=$(TOOLS) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	GOBIN=$(TOOLS) go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+
 lint:
-	@command -v golangci-lint >/dev/null 2>&1 || (echo "golangci-lint not installed; skipping"; exit 0)
-	golangci-lint run ./...
+	@test -x $(TOOLS)/golangci-lint || { echo "golangci-lint is not installed; run: make tools"; exit 1; }
+	$(TOOLS)/golangci-lint run ./...
+
+vuln:
+	@test -x $(TOOLS)/govulncheck || { echo "govulncheck is not installed; run: make tools"; exit 1; }
+	$(TOOLS)/govulncheck ./...
 
 ci: fmt vet build test mdcheck
