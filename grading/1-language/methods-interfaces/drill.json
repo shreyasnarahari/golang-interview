@@ -1,0 +1,72 @@
+{
+  "replace": {
+    "validate.go": "../solution/drill/validate.go",
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "count": 2,
+  "mutants": [
+    {
+      "name": "typed-nil",
+      "file": "../solution/drill/validate.go",
+      "old": "\tif len(errs) == 0 {\n\t\treturn nil\n\t}\n\treturn &errs",
+      "new": "\tvar result *FieldErrors\n\tif len(errs) > 0 {\n\t\tresult = &errs\n\t}\n\treturn result",
+      "why": "a valid user gets an error that is not nil"
+    },
+    {
+      "name": "money-by-pointer",
+      "file": "../solution/drill/drill.go",
+      "old": "func (m Money) String()",
+      "new": "func (m *Money) String()",
+      "why": "a value of type Money has no String"
+    },
+    {
+      "name": "counter-is-copied",
+      "file": "../solution/drill/drill.go",
+      "old": "func (c *Counter) String() string {\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n",
+      "new": "func (c Counter) String() string {\n",
+      "why": "String works on a copy of the lock"
+    },
+    {
+      "name": "embedded-mutex",
+      "file": "../solution/drill/drill.go",
+      "old": "\tconn io.Closer\n\n\tmu   sync.Mutex\n",
+      "new": "\tconn io.Closer\n\n\tsync.Mutex\n\tmu   sync.Mutex\n",
+      "why": "everybody can lock the mailer"
+    },
+    {
+      "name": "forgets-base",
+      "file": "../solution/drill/drill.go",
+      "old": "errors.Join(m.conn.Close(), m.Base.Close())",
+      "new": "errors.Join(m.conn.Close())",
+      "why": "the mailer does not say goodbye"
+    },
+    {
+      "name": "overwrites-values",
+      "file": "../solution/drill/drill.go",
+      "old": "if !ok || !field.IsZero() {",
+      "new": "if !ok {",
+      "why": "a value that was set is replaced"
+    },
+    {
+      "name": "panics-on-private-fields",
+      "file": "../solution/drill/drill.go",
+      "old": "\t\tif !info.IsExported() {\n\t\t\tcontinue // Set would panic\n\t\t}\n",
+      "new": "",
+      "why": "a field that is not exported cannot be set"
+    },
+    {
+      "name": "truncates",
+      "file": "../solution/drill/drill.go",
+      "old": "strconv.ParseInt(text, 10, field.Type().Bits())",
+      "new": "strconv.ParseInt(text, 10, 64)",
+      "why": "a number that does not fit is cut off"
+    },
+    {
+      "name": "duration-is-a-number",
+      "file": "../solution/drill/drill.go",
+      "old": "if field.Type() == reflect.TypeFor[time.Duration]() {",
+      "new": "if field.Type() == reflect.TypeFor[time.Month]() {",
+      "why": "a duration needs nanoseconds"
+    }
+  ]
+}

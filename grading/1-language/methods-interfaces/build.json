@@ -1,0 +1,55 @@
+{
+  "replace": {
+    "readers.go": "../solution/build/readers.go"
+  },
+  "mutants": [
+    {
+      "name": "drops-data-with-eof",
+      "old": "\tn, err := c.r.Read(p)\n\tc.c.N += int64(n) // before the error is looked at: both can be there\n\treturn n, err",
+      "new": "\tn, err := c.r.Read(p)\n\tif err != nil {\n\t\treturn 0, err\n\t}\n\tc.c.N += int64(n)\n\treturn n, nil",
+      "why": "bytes that come together with an error are lost"
+    },
+    {
+      "name": "zero-nil-for-ever",
+      "old": "\tn = int(m.left)\n\tm.left, m.err = 0, ErrTooLong\n\treturn n, m.err",
+      "new": "\tn = int(m.left)\n\tm.left = 0\n\treturn n, nil",
+      "why": "at the limit, Read returns nothing and no error"
+    },
+    {
+      "name": "counts-attempts",
+      "old": "\tc.c.N += int64(n) // before",
+      "new": "\tc.c.N += int64(len(p)) // before",
+      "why": "the size of the buffer is counted"
+    },
+    {
+      "name": "off-by-one",
+      "old": "\tif int64(n) <= m.left {",
+      "new": "\tif int64(n) < m.left {",
+      "why": "input that ends at the limit is refused"
+    },
+    {
+      "name": "too-late",
+      "old": "\tn = int(m.left)\n\tm.left, m.err",
+      "new": "\tm.left, m.err",
+      "why": "one byte more than the limit is accepted"
+    },
+    {
+      "name": "hides-writer-to",
+      "old": "\tif wt, ok := r.(io.WriterTo); ok {\n\t\treturn &countWriterTo{cr, wt}\n\t}\n",
+      "new": "\t_ = countWriterTo{}\n",
+      "why": "io.Copy needs a buffer again"
+    },
+    {
+      "name": "writer-to-does-not-count",
+      "old": "\tn, err := c.wt.WriteTo(w)\n\tc.c.N += n\n",
+      "new": "\tn, err := c.wt.WriteTo(w)\n",
+      "why": "N stays 0 after an io.Copy"
+    },
+    {
+      "name": "checksum-without-the-last-bytes",
+      "old": "\tv.got = crc32.Update(v.got, crc32.IEEETable, p[:n])\n",
+      "new": "\tif err == nil {\n\t\tv.got = crc32.Update(v.got, crc32.IEEETable, p[:n])\n\t}\n",
+      "why": "the bytes that come with io.EOF are not included"
+    }
+  ]
+}
