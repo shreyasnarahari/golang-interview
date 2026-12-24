@@ -1,132 +1,205 @@
-// Command mdcheck compile-checks Go code blocks embedded in Markdown files.
+// Command mdcheck runs the Go programs embedded in the repository's Markdown.
 //
-// It extracts every ```go fenced code block, keeps only blocks that are
-// complete programs (contain "package main" and "func main("), writes each
-// to a temporary directory, and compiles it with `go build`. Fragments
-// (type declarations, expressions, partial functions) are skipped — they are
-// illustrative by nature. Complete programs, however, must compile.
+//	go run ./tools/mdcheck [directory]
+//
+// It extracts every ```go block and keeps the complete programs, meaning those
+// with "package main" and "func main(". Each one must compile, and must finish
+// without an error or a data race within 10 seconds. This shows that a program
+// runs, not that it does what the text around it says.
+//
+// Fragments, such as single declarations, cannot be checked. They are counted
+// per file, so that it stays visible how much is unchecked. The directory plan/
+// is skipped, because it holds code that has not been written yet.
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
+	"time"
 )
 
+const runTimeout = 10 * time.Second
+
 func main() {
-	root, err := os.Getwd()
-	if err != nil {
-		fatal(err)
+	root := "."
+	if len(os.Args) > 1 {
+		root = os.Args[1]
 	}
-
-	var failures []string
-	checked, skipped := 0, 0
-
-	err = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			switch d.Name() {
-			case ".git", "node_modules":
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(path, ".md") {
-			return nil
-		}
-		blocks := extractGoBlocks(path)
-		for i, block := range blocks {
-			if !isCompleteProgram(block) {
-				skipped++
-				continue
-			}
-			checked++
-			if err := compile(block); err != nil {
-				rel, _ := filepath.Rel(root, path)
-				failures = append(failures, fmt.Sprintf("%s (go block #%d): %v", rel, i+1, err))
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		fatal(err)
-	}
-
-	fmt.Printf("mdcheck: %d complete programs compiled, %d fragments skipped\n", checked, skipped)
-	if len(failures) > 0 {
-		fmt.Println("FAILURES:")
-		for _, f := range failures {
-			fmt.Println("  -", f)
-		}
+	if err := check(context.Background(), os.Stdout, root); err != nil {
+		fmt.Fprintln(os.Stderr, "mdcheck:", err)
 		os.Exit(1)
 	}
 }
 
-// extractGoBlocks returns the contents of all ```go fenced code blocks in a
-// Markdown file.
-func extractGoBlocks(path string) []string {
-	data, err := os.ReadFile(path)
-	if err != nil {
+// program is a complete program found in a Markdown file.
+type program struct {
+	file string // relative to the root
+	line int    // of the opening fence
+	src  string
+	err  error
+}
+
+// check runs every program below root and reports to w. It returns an error if a
+// program fails, a file cannot be read, or there is nothing to check.
+func check(ctx context.Context, w io.Writer, root string) error {
+	var programs []*program
+	var fragments []string
+	skipped := 0
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "plan") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(path) != ".md" {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		name, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		blocks, err := goBlocks(string(data))
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		n := 0
+		for _, b := range blocks {
+			if isComplete(b.src) {
+				programs = append(programs, &program{file: name, line: b.line, src: b.src})
+			} else {
+				n++
+			}
+		}
+		if n > 0 {
+			skipped += n
+			fragments = append(fragments, fmt.Sprintf("%4d  %s", n, name))
+		}
 		return nil
-	}
-	var blocks []string
-	lines := strings.Split(string(data), "\n")
-	inBlock := false
-	var cur strings.Builder
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if !inBlock && (trimmed == "```go" || trimmed == "```golang") {
-			inBlock = true
-			cur.Reset()
-			continue
-		}
-		if inBlock && strings.HasPrefix(trimmed, "```") {
-			inBlock = false
-			blocks = append(blocks, cur.String())
-			continue
-		}
-		if inBlock {
-			cur.WriteString(line)
-			cur.WriteString("\n")
-		}
-	}
-	return blocks
-}
-
-// isCompleteProgram reports whether a code block is a self-contained,
-// compilable Go program rather than an illustrative fragment.
-func isCompleteProgram(block string) bool {
-	return strings.Contains(block, "package main") && strings.Contains(block, "func main(")
-}
-
-func compile(src string) error {
-	dir, err := os.MkdirTemp("", "mdcheck-*")
+	})
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
-
-	mainGo := filepath.Join(dir, "main.go")
-	if err := os.WriteFile(mainGo, []byte(src), 0o644); err != nil {
-		return err
+	if len(programs) == 0 {
+		return errors.New("no complete program found; has the Markdown format changed?")
 	}
-	cmd := exec.Command("go", "build", "-o", filepath.Join(dir, "bin"), mainGo)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		snippet := strings.TrimSpace(string(out))
-		if len(snippet) > 300 {
-			snippet = snippet[:300] + "..."
+
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, max(1, min(4, runtime.NumCPU()/2)))
+	for _, p := range programs {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			p.err = run(ctx, p.src)
+		})
+	}
+	wg.Wait()
+
+	fmt.Fprintln(w, "Fragments that were not checked:")
+	for _, line := range fragments {
+		fmt.Fprintln(w, line)
+	}
+	failed := 0
+	for _, p := range programs {
+		if p.err != nil {
+			failed++
+			fmt.Fprintf(w, "FAIL %s:%d: %v\n", p.file, p.line, p.err)
 		}
-		return fmt.Errorf("%s", snippet)
+	}
+	fmt.Fprintf(w, "mdcheck: %d programs run, %d failed, %d fragments skipped\n", len(programs), failed, skipped)
+	if failed > 0 {
+		return fmt.Errorf("%d programs failed", failed)
 	}
 	return nil
 }
 
-func fatal(err error) {
-	fmt.Fprintln(os.Stderr, "mdcheck:", err)
-	os.Exit(2)
+type block struct {
+	line int
+	src  string
+}
+
+// goBlocks returns the ```go blocks of a Markdown document.
+func goBlocks(doc string) ([]block, error) {
+	var blocks []block
+	var cur *block // the open Go block
+	open := 0      // line of the fence that is open, Go or not
+	for i, line := range strings.Split(doc, "\n") {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case open == 0 && strings.HasPrefix(trimmed, "```"):
+			open = i + 1
+			if lang := strings.TrimPrefix(trimmed, "```"); lang == "go" || lang == "golang" {
+				cur = &block{line: open}
+			}
+		case open != 0 && trimmed == "```":
+			if cur != nil {
+				blocks = append(blocks, *cur)
+			}
+			open, cur = 0, nil
+		case cur != nil:
+			cur.src += line + "\n"
+		}
+	}
+	if open != 0 {
+		return nil, fmt.Errorf("the code block at line %d is never closed", open)
+	}
+	return blocks, nil
+}
+
+func isComplete(src string) bool {
+	return strings.Contains(src, "package main") && strings.Contains(src, "func main(")
+}
+
+// run builds src with the race detector and runs it.
+func run(ctx context.Context, src string) error {
+	dir, err := os.MkdirTemp("", "mdcheck-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	file, bin := filepath.Join(dir, "main.go"), filepath.Join(dir, "program")
+	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+		return err
+	}
+	if out, err := exec.CommandContext(ctx, "go", "build", "-race", "-o", bin, file).CombinedOutput(); err != nil {
+		return fmt.Errorf("does not compile: %s", shorten(out))
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, runTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin)
+	cmd.Dir = dir
+	cmd.WaitDelay = time.Second
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return fmt.Errorf("still running after %v", runTimeout)
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, shorten(out))
+	}
+	return nil
+}
+
+func shorten(out []byte) string {
+	s := strings.TrimSpace(string(out))
+	if len(s) > 1000 {
+		s = s[:1000] + "..."
+	}
+	return s
 }

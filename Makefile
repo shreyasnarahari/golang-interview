@@ -1,22 +1,27 @@
 # golang-interview — common tasks
 #
-# make build          compile all packages
-# make test           check every reference solution (always with -race)
-# make race           the same as make test
-# make grade          check every solution, and that known-wrong versions fail
-# make vet            go vet all packages
-# make fmt            fail if any file is not gofmt-clean
-# make exercise T=06  grade your own code in module 06: PASS, FAIL or TODO per test
-# make capstone C=rate-limiter  grade your own code in a capstone
-# make labs           build every lab, run those that end by themselves, check answers
-# make mdcheck        compile-check complete Go programs embedded in markdown
-# make anki           export question banks to anki.tsv (Anki-importable deck)
-# make tools          install the pinned linter and vulnerability checker in .bin/
-# make lint           golangci-lint
-# make vuln           govulncheck
-# make ci             everything CI runs
+# Practise
+#   make exercise T=06            grade your code in module 06: PASS, FAIL or TODO per test
+#   make capstone C=rate-limiter  grade your code in a capstone
+#   make anki                     export the question banks to anki.tsv
+#
+# Check the repository
+#   make tools      install the pinned linter and vulnerability checker in .bin/ (once)
+#   make ci         everything that CI runs on a pull request
+#   make fmt        fail if a file is not formatted with gofmt
+#   make vet        go vet
+#   make lint       golangci-lint
+#   make build      compile every package
+#   make tooltest   test the programs in tools/
+#   make grade      every solution passes its tests, and every known-wrong version fails
+#   make test       only the solutions, without the known-wrong versions (alias: race)
+#   make claims     run the tests behind the technical claims in the notes
+#   make mdcheck    run the complete programs embedded in Markdown
+#   make labs       build every lab, run those that end by themselves, check answers
+#   make vuln       govulncheck
+#   make soak       run every solution 100 times to find flaky tests (several minutes)
 
-.PHONY: build test race grade vet fmt exercise capstone labs mdcheck anki tools lint vuln ci
+.PHONY: exercise capstone anki tools ci fmt vet lint build tooltest grade test race claims mdcheck labs vuln soak
 
 # Tool versions are pinned here and nowhere else. CI installs them with
 # `make tools`. They are not `tool` directives in go.mod, because golangci-lint
@@ -33,6 +38,16 @@ test race:
 
 grade:
 	go run ./tools/grade
+
+soak:
+	go run ./tools/grade -solutions -count 100
+
+tooltest:
+	go test ./tools/...
+
+# Never from the cache: some of these tests depend on the compiler and runtime.
+claims:
+	go test -count=1 ./internal/claims/
 
 vet:
 	go vet ./...
@@ -84,4 +99,4 @@ vuln:
 	@test -x $(TOOLS)/govulncheck || { echo "govulncheck is not installed; run: make tools"; exit 1; }
 	$(TOOLS)/govulncheck ./...
 
-ci: fmt vet lint build test mdcheck
+ci: fmt vet lint build tooltest grade claims mdcheck labs

@@ -4,28 +4,64 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The tests in internal/claims/ describe this Go version. Moving to the next
+  # one is a deliberate step, because they may show that notes are out of date.
+  GO_VERSION: "1.27.x"
 
 jobs:
+  # The same command as on your own machine.
   checks:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: stable
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache: false
+      - uses: actions/cache@v6
+        with:
+          path: |
+            .bin
+            ~/.cache/go-build
+          key: ci-${{ runner.os }}-${{ env.GO_VERSION }}-${{ hashFiles('Makefile') }}
+      - run: make tools
+      - run: make ci
 
-      - name: Format check
-        run: make fmt
+  # Separate, so that a new advisory does not hide the result of the checks.
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache: false
+      - run: make tools
+      - run: make vuln
 
-      - name: Vet
-        run: make vet
-
-      - name: Build
-        run: make build
-
-      - name: Solution tests (with race detector)
-        run: make race
-
-      - name: Compile-check markdown code snippets
-        run: make mdcheck
+  # Every night: run each solution 100 times, to find flaky tests and deadlocks.
+  soak:
+    if: github.event_name != 'pull_request' && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache: false
+      - run: make soak
