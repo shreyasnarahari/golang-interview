@@ -1,0 +1,67 @@
+{
+  "replace": {
+    "cache.go": "../solution/build/cache.go"
+  },
+  "count": 3,
+  "timeout": "20s",
+  "mutants": [
+    {
+      "name": "double-load",
+      "source": "double_load.go.txt",
+      "why": "the call is removed before the value is stored"
+    },
+    {
+      "name": "no-sharing",
+      "old": "\tif !ok {\n\t\tcl = &call",
+      "new": "\tif !ok || cl != nil {\n\t\tcl = &call",
+      "why": "every caller loads for itself"
+    },
+    {
+      "name": "first-caller-cancels-all",
+      "old": "context.WithoutCancel(ctx)",
+      "new": "ctx",
+      "why": "the load ends with the context of whoever started it"
+    },
+    {
+      "name": "loses-the-values",
+      "old": "context.WithoutCancel(ctx)",
+      "new": "context.Background()",
+      "why": "the load gets an empty context"
+    },
+    {
+      "name": "caller-cannot-leave",
+      "old": "\tcase <-ctx.Done():\n\t\tvar zero V\n\t\treturn zero, context.Cause(ctx)\n",
+      "new": "",
+      "why": "a caller waits for the load although its context has ended"
+    },
+    {
+      "name": "error-cached",
+      "old": "\t\tif cl.err == nil {\n\t\t\tc.store(key, cl.val)\n\t\t}",
+      "new": "\t\tc.store(key, cl.val)",
+      "why": "a failed load leaves an entry"
+    },
+    {
+      "name": "stuck-after-a-panic",
+      "old": "\t\t\tcl.err = &PanicError{Value: v}\n",
+      "new": "\t\t\tcl.err = &PanicError{Value: v}\n\t\t\treturn\n",
+      "why": "nobody closes done after a panic"
+    },
+    {
+      "name": "check-then-act",
+      "source": "check_then_act.go.txt",
+      "why": "the room is made in one critical section and used in another"
+    },
+    {
+      "name": "first-in-first-out",
+      "old": "\t\tc.order.MoveToFront(el)\n",
+      "new": "",
+      "why": "a hit does not count as use"
+    },
+    {
+      "name": "one-load-at-a-time",
+      "old": "\tcl.val, cl.err = load(ctx)",
+      "new": "\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\tcl.val, cl.err = load(ctx)",
+      "why": "the lock is held during a load"
+    }
+  ]
+}

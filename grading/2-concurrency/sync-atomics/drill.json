@@ -1,0 +1,59 @@
+{
+  "replace": {
+    "directory.go": "../solution/drill/directory.go",
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "count": 2,
+  "timeout": "15s",
+  "mutants": [
+    {
+      "name": "calls-f-under-the-lock",
+      "file": "../solution/drill/directory.go",
+      "old": "\tnumbers := maps.Clone(d.numbers)\n\td.mu.RUnlock()\n",
+      "new": "\tdefer d.mu.RUnlock()\n\tnumbers := maps.Clone(d.numbers)\n",
+      "why": "the original deadlock"
+    },
+    {
+      "name": "each-reads-without-the-lock",
+      "file": "../solution/drill/directory.go",
+      "old": "\tnumbers := maps.Clone(d.numbers)\n",
+      "new": "\tnumbers := d.numbers\n\t_ = maps.Clone(numbers)\n",
+      "why": "the loop runs over the live map"
+    },
+    {
+      "name": "lazy-keeps-the-error",
+      "file": "../solution/drill/drill.go",
+      "old": "\tif err != nil {\n\t\tvar zero T\n\t\treturn zero, err\n\t}\n\tl.val, l.loaded = val, true\n\treturn val, nil",
+      "new": "\tl.val, l.loaded = val, true\n\treturn val, err",
+      "why": "a failed load counts as done"
+    },
+    {
+      "name": "lazy-loads-in-parallel",
+      "file": "../solution/drill/drill.go",
+      "old": "\tval, err := l.load()\n",
+      "new": "\tl.mu.Unlock()\n\tval, err := l.load()\n\tl.mu.Lock()\n",
+      "why": "the lock is released during the load"
+    },
+    {
+      "name": "lazy-stays-locked",
+      "file": "../solution/drill/drill.go",
+      "old": "\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\tif l.loaded {\n\t\treturn l.val, nil\n\t}\n\tval, err := l.load()\n",
+      "new": "\tl.mu.Lock()\n\tif l.loaded {\n\t\tdefer l.mu.Unlock()\n\t\treturn l.val, nil\n\t}\n\tval, err := l.load()\n\tdefer l.mu.Unlock()\n",
+      "why": "a panic leaves the lock behind"
+    },
+    {
+      "name": "update-in-place",
+      "file": "../solution/drill/drill.go",
+      "old": "next = maps.Clone(*old)",
+      "new": "next = *old\n\t\t\t_ = maps.Clone(next)",
+      "why": "changes the map that readers have"
+    },
+    {
+      "name": "update-loses-updates",
+      "file": "../solution/drill/drill.go",
+      "old": "if l.current.CompareAndSwap(old, &next) {",
+      "new": "if l.current.Store(&next); true {",
+      "why": "stores without checking for others"
+    }
+  ]
+}
