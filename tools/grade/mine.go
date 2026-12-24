@@ -23,10 +23,10 @@ var noise = regexp.MustCompile(`^(=== |--- |\s+--- |FAIL$|PASS$|ok\s|exit status
 func (g *grader) mine(ctx context.Context, w io.Writer, u *Unit, hints bool) (status, error) {
 	fmt.Fprintln(w, u.Name)
 	switch {
-	case u.Spec.Fix != nil:
-		return g.mineFix(ctx, w, u)
 	case u.Spec.Pass > 0:
 		return g.mineTests(ctx, w, u, hints)
+	case u.Spec.Fix != nil:
+		return g.mineFix(ctx, w, u)
 	default:
 		return g.mineCode(ctx, w, u, nil)
 	}
@@ -50,7 +50,7 @@ func (g *grader) mineCode(ctx context.Context, w io.Writer, u *Unit, o overlay) 
 	}
 	passed := 0
 	for _, name := range tests {
-		out, err := s.run(ctx, g.times(u), name, true)
+		out, err := s.run(ctx, max(g.count, u.Spec.Count), name, true)
 		if err != nil {
 			return statusSpecError, err
 		}
@@ -79,11 +79,12 @@ func (g *grader) mineCode(ctx context.Context, w io.Writer, u *Unit, o overlay) 
 	return statusOK, nil
 }
 
+// times is how often the suite runs in total.
 func (g *grader) times(u *Unit) int {
 	if g.count > 0 {
 		return g.count
 	}
-	return u.Spec.Count
+	return u.Spec.Count * u.Spec.Repeat
 }
 
 // mineTests scores the learner's tests: they must accept the correct code and

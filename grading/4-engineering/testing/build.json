@@ -1,0 +1,79 @@
+{
+  "replace": {
+    "cache_test.go": "../solution/build/cache_test.go"
+  },
+  "count": 3,
+  "pass": 8,
+  "mutants": [
+    {
+      "name": "off-by-one-expiry",
+      "file": "cache.go",
+      "old": "\tif !time.Now().Before(e.expires) {",
+      "new": "\tif time.Now().After(e.expires) {",
+      "why": "an entry can still be read when it is exactly ttl old"
+    },
+    {
+      "name": "lost-update",
+      "file": "cache.go",
+      "old": "\tevicted := c.store(key, f(slices.Clone(old)), version+1)",
+      "new": "\tc.mu.Unlock()\n\tvalue := f(slices.Clone(old))\n\tc.mu.Lock()\n\tevicted := c.store(key, value, version+1)",
+      "why": "Update reads and writes in two separate critical sections"
+    },
+    {
+      "name": "unlocked-read",
+      "file": "cache.go",
+      "old": "func (c *Cache) Len() int {\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n",
+      "new": "func (c *Cache) Len() int {\n",
+      "why": "Len reads the map without the lock"
+    },
+    {
+      "name": "stale-overwrite",
+      "file": "cache.go",
+      "old": "e != nil && version < e.version",
+      "new": "e != nil && version < 0",
+      "why": "an older version replaces a newer one"
+    },
+    {
+      "name": "leaked-sweeper",
+      "file": "cache.go",
+      "old": "\tc.closeOnce.Do(func() { close(c.stop) })\n\t<-c.done",
+      "new": "\tc.closeOnce.Do(func() {})",
+      "why": "Close does not stop the sweeper"
+    },
+    {
+      "name": "evicts-oldest-write",
+      "file": "cache.go",
+      "old": "\tc.order.MoveToFront(el)\n\treturn e\n",
+      "new": "\treturn e\n",
+      "why": "a read does not count as use"
+    },
+    {
+      "name": "empty-is-missing",
+      "file": "cache.go",
+      "old": "return slices.Clone(e.value), true",
+      "new": "return slices.Clone(e.value), len(e.value) > 0",
+      "why": "an empty value is reported as missing"
+    },
+    {
+      "name": "whole-seconds",
+      "file": "cache.go",
+      "old": "time.Now().Add(c.ttl)}",
+      "new": "time.Unix(time.Now().Add(c.ttl).Unix(), 0)}",
+      "why": "expiry times are rounded down to whole seconds"
+    },
+    {
+      "name": "returns-its-own-slice",
+      "file": "cache.go",
+      "old": "return slices.Clone(e.value), true",
+      "new": "return e.value, true",
+      "why": "the caller can change the cached value through the result of Get"
+    },
+    {
+      "name": "close-does-not-wait",
+      "file": "cache.go",
+      "old": "close(c.stop) })\n\t<-c.done",
+      "new": "close(c.stop) })",
+      "why": "Close returns while onEvict is still running"
+    }
+  ]
+}

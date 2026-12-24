@@ -1,0 +1,74 @@
+{
+  "replace": {
+    "median_test.go": "../solution/drill/median_test.go",
+    "debounce_test.go": "../solution/drill/debounce_test.go",
+    "codec_test.go": "../solution/drill/codec_test.go"
+  },
+  "count": 2,
+  "pass": 9,
+  "mutants": [
+    {
+      "name": "median-unsorted",
+      "file": "median.go",
+      "old": "slices.Sorted(slices.Values(ns))",
+      "new": "slices.Clone(ns)",
+      "why": "Median does not sort"
+    },
+    {
+      "name": "median-sorts-in-place",
+      "file": "median.go",
+      "old": "sorted := slices.Sorted(slices.Values(ns))",
+      "new": "sorted := ns\n\tslices.Sort(sorted)",
+      "why": "Median changes its input"
+    },
+    {
+      "name": "median-even",
+      "file": "median.go",
+      "old": "return (sorted[mid-1] + sorted[mid]) / 2, nil",
+      "new": "return sorted[mid], nil",
+      "why": "for an even number of values, Median returns the upper one"
+    },
+    {
+      "name": "debounce-early",
+      "file": "debounce.go",
+      "old": "time.AfterFunc(d.wait, d.f)",
+      "new": "time.AfterFunc(d.wait-time.Millisecond, d.f)",
+      "why": "f runs a millisecond early"
+    },
+    {
+      "name": "debounce-no-restart",
+      "file": "debounce.go",
+      "old": "\tif d.timer != nil {\n\t\td.timer.Stop()\n\t}\n",
+      "new": "\tif d.timer != nil {\n\t\treturn\n\t}\n",
+      "why": "a second trigger does not restart the wait"
+    },
+    {
+      "name": "debounce-runs-for-each",
+      "file": "debounce.go",
+      "old": "\tif d.timer != nil {\n\t\td.timer.Stop()\n\t}\n",
+      "new": "",
+      "why": "f runs once for every trigger"
+    },
+    {
+      "name": "codec-characters",
+      "file": "codec.go",
+      "old": "strconv.Itoa(len(s))",
+      "new": "strconv.Itoa(len([]rune(s)))",
+      "why": "the length counts characters and not bytes"
+    },
+    {
+      "name": "codec-drops-empty",
+      "file": "codec.go",
+      "old": "\tfor _, s := range items {\n",
+      "new": "\tfor _, s := range items {\n\t\tif s == \"\" {\n\t\t\tcontinue\n\t\t}\n",
+      "why": "empty elements are dropped"
+    },
+    {
+      "name": "codec-panics",
+      "file": "codec.go",
+      "old": "n < 0 || n > len(rest) || ",
+      "new": "",
+      "why": "Decode trusts the length"
+    }
+  ]
+}

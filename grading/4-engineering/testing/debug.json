@@ -1,0 +1,43 @@
+{
+  "replace": {
+    "registry_test.go": "../solution/debug/registry_test.go"
+  },
+  "count": 2,
+  "repeat": 5,
+  "pass": 4,
+  "fix": {
+    "original": {
+      "registry_test.go": "registry_test.go.txt"
+    }
+  },
+  "mutants": [
+    {
+      "name": "never-expires",
+      "file": "registry.go",
+      "old": "if time.Since(last) < r.ttl {",
+      "new": "if !last.IsZero() {",
+      "why": "expired instances are still listed"
+    },
+    {
+      "name": "no-renewal",
+      "file": "registry.go",
+      "old": "\tr.seen[service][addr] = time.Now()",
+      "new": "\tif _, ok := r.seen[service][addr]; !ok {\n\t\tr.seen[service][addr] = time.Now()\n\t}",
+      "why": "a heartbeat does not renew an instance that is known already"
+    },
+    {
+      "name": "removes-everything",
+      "file": "registry.go",
+      "old": "delete(r.seen[service], addr)",
+      "new": "delete(r.seen, service)",
+      "why": "Remove takes out every instance of the service"
+    },
+    {
+      "name": "unsorted",
+      "file": "registry.go",
+      "old": "\tslices.Sort(live)\n",
+      "new": "\t_ = slices.Sort[[]string]\n",
+      "why": "the instances are in random order"
+    }
+  ]
+}

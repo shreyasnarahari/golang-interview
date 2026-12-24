@@ -23,6 +23,9 @@ type Spec struct {
 	Replace map[string]string `json:"replace"`
 	// Count is how many times the suite runs. The default is 1.
 	Count int `json:"count"`
+	// Repeat is how many times that happens, each time in a new process and in a
+	// new random order. The default is 1.
+	Repeat int `json:"repeat"`
 	// Timeout bounds Count runs of the suite. The default is 30s.
 	Timeout string `json:"timeout"`
 	// Mutants are known-wrong implementations that the suite must reject.
@@ -30,7 +33,8 @@ type Spec struct {
 	// Pass marks a unit in which the learner writes the tests and not the code.
 	// It is how many mutants those tests must reject.
 	Pass int `json:"pass"`
-	// Fix marks a unit in which the learner repairs a broken program.
+	// Fix marks a unit in which the learner repairs a broken program. Together
+	// with Pass, the broken program is a test suite, such as a flaky one.
 	Fix *Fix `json:"fix"`
 }
 
@@ -40,7 +44,8 @@ type Fix struct {
 	// grading/P. The learner edits the first, so the second is what "the
 	// original" means.
 	Original map[string]string `json:"original"`
-	// Check is a hidden test file in grading/P. It fails on the original.
+	// Check is a hidden test file in grading/P. It fails on the original. A
+	// broken test suite needs none, because it fails by itself.
 	Check string `json:"check"`
 	// Regression is the solution's own regression test, relative to P. It must
 	// fail on the original too. When it is set, the learner has to write a
@@ -153,7 +158,7 @@ func (u *Unit) validate() error {
 		}
 	}
 	if f := s.Fix; f != nil {
-		if len(f.Original) == 0 || f.Check == "" {
+		if len(f.Original) == 0 || f.Check == "" && s.Pass == 0 {
 			return errors.New(`"fix" needs "original" and "check"`)
 		}
 		if err := exists("check", u.support(f.Check)); err != nil {
@@ -177,7 +182,10 @@ func (u *Unit) validate() error {
 	if s.Count < 0 {
 		return fmt.Errorf(`"count" is %d`, s.Count)
 	}
-	s.Count = max(s.Count, 1)
+	if s.Repeat < 0 {
+		return fmt.Errorf(`"repeat" is %d`, s.Repeat)
+	}
+	s.Count, s.Repeat = max(s.Count, 1), max(s.Repeat, 1)
 	u.Timeout = 30 * time.Second
 	if s.Timeout != "" {
 		d, err := time.ParseDuration(s.Timeout)
@@ -229,8 +237,11 @@ func (u *Unit) solved() (overlay, error) {
 	return o, nil
 }
 
-// checked replaces every test file by the hidden check.
+// checked replaces every test file by the hidden check, if there is one.
 func (u *Unit) checked() (overlay, error) {
+	if u.Spec.Fix.Check == "" {
+		return make(overlay), nil
+	}
 	return u.onlyTest(u.support(u.Spec.Fix.Check))
 }
 

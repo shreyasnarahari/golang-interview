@@ -169,7 +169,7 @@ func TestToothlessChecksAreReported(t *testing.T) {
 		t.Errorf("exit code %d; want 1", code)
 	}
 	wantLines(t, out,
-		"FAIL original PASSES the hidden check, so there is nothing to find",
+		"FAIL original PASSES, so there is nothing to find",
 		"FAIL regression test PASSES on the original, so it would not have caught the bug",
 	)
 }

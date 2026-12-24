@@ -113,7 +113,7 @@ func (g *grader) gradeOriginal(ctx context.Context, u *Unit) result {
 		return r.unreadable(err)
 	}
 	out, err := g.try(ctx, u, u.broken(o), false)
-	return r.reject(out, err, "PASSES the hidden check, so there is nothing to find")
+	return r.reject(out, err, "PASSES, so there is nothing to find")
 }
 
 // gradeRegression checks that the solution's regression test passes on the
@@ -205,11 +205,7 @@ func (g *grader) try(ctx context.Context, u *Unit, o overlay, failFast bool) (ou
 		return outcome{}, err
 	}
 	defer func() { _ = os.Remove(s.bin) }()
-	count := u.Spec.Count
-	if g.count > 0 {
-		count = g.count
-	}
-	return s.repeat(ctx, count, u.Spec.Count, failFast)
+	return s.repeat(ctx, g.times(u), u.Spec.Count, failFast)
 }
 
 func describe(out outcome) string {
