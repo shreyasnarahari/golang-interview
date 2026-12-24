@@ -20,3 +20,10 @@ linters:
       - path: (exercises|drill|build|capstones/[^/]+)/[^/]+_test\.go
         linters: [staticcheck]
         text: "SA40(06|08|17):"
+      # A measurement allocates things that nobody reads, and drops them on purpose.
+      - path: /lab/(measure|grid)/
+        linters: [unused, ineffassign]
+      # Broken programs are meant to have something to find.
+      - path: /fix/[^/]+\.go
+        linters: [staticcheck]
+        text: "S1025:"

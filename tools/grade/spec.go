@@ -28,6 +28,9 @@ type Spec struct {
 	Repeat int `json:"repeat"`
 	// Timeout bounds Count runs of the suite. The default is 30s.
 	Timeout string `json:"timeout"`
+	// NoRace turns off the race detector, for suites that measure speed. It makes
+	// code several times slower, and not all code by the same factor.
+	NoRace bool `json:"noRace"`
 	// Mutants are known-wrong implementations that the suite must reject.
 	Mutants []Mutant `json:"mutants"`
 	// Pass marks a unit in which the learner writes the tests and not the code.
@@ -51,6 +54,15 @@ type Fix struct {
 	// fail on the original too. When it is set, the learner has to write a
 	// regression test and a DIAGNOSIS.md.
 	Regression string `json:"regression"`
+	// Report is a text that the learner has to write. With a Regression, the
+	// default is the DIAGNOSIS.md that is described there.
+	Report *Report `json:"report"`
+}
+
+// Report is a Markdown file that needs something under each of its headings.
+type Report struct {
+	File  string   `json:"file"`
+	Parts []string `json:"parts"`
 }
 
 // Mutant is one known-wrong implementation. It is either an edit of one file

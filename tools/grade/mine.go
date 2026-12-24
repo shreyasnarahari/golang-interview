@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -153,9 +152,31 @@ func (g *grader) mineFix(ctx context.Context, w io.Writer, u *Unit) (status, err
 	}
 	fmt.Fprintln(w, "hidden check on your version:")
 	worst, err := g.mineCode(ctx, w, u, o)
-	if err != nil || u.Spec.Fix.Regression == "" {
+	if err != nil {
 		return worst, err
 	}
+	if u.Spec.Fix.Regression != "" {
+		st, err := g.mineRegression(ctx, w, u)
+		if err != nil {
+			return st, err
+		}
+		worst = max(worst, st)
+	}
+	if r := u.Spec.Fix.report(); r != nil {
+		fmt.Fprintln(w, r.File+":")
+		if missing := r.missing(u.path(r.File)); len(missing) > 0 {
+			fmt.Fprintf(w, "  FAIL  write something under: %s\n", strings.Join(missing, ", "))
+			worst = max(worst, statusFailed)
+		} else {
+			fmt.Fprintln(w, "  PASS  complete; compare it with the one in the solution directory")
+		}
+	}
+	return worst, nil
+}
+
+// mineRegression runs the learner's own test on both versions of the program.
+func (g *grader) mineRegression(ctx context.Context, w io.Writer, u *Unit) (status, error) {
+	worst := statusOK
 
 	fmt.Fprintln(w, "your regression test:")
 	fail := func(format string, args ...any) {
@@ -187,21 +208,19 @@ func (g *grader) mineFix(ctx context.Context, w io.Writer, u *Unit) (status, err
 			fmt.Fprintf(w, "  PASS  rejects the original: %s\n", describe(out))
 		}
 	}
-
-	fmt.Fprintln(w, "DIAGNOSIS.md:")
-	if missing := diagnose(u.path("DIAGNOSIS.md")); len(missing) > 0 {
-		fail("write something under: %s", strings.Join(missing, ", "))
-	} else {
-		fmt.Fprintf(w, "  PASS  complete; compare it with the write-up beside %s\n", filepath.ToSlash(u.Spec.Fix.Regression))
-	}
 	return worst, nil
 }
 
-// diagnosisParts are the headings that a DIAGNOSIS.md needs.
-var diagnosisParts = []string{"Root cause", "Evidence", "Why this fix is enough"}
+// report returns what the learner has to write, or nil.
+func (f *Fix) report() *Report {
+	if f.Report == nil && f.Regression != "" {
+		return &Report{File: "DIAGNOSIS.md", Parts: []string{"Root cause", "Evidence", "Why this fix is enough"}}
+	}
+	return f.Report
+}
 
-// diagnose returns the headings that the file lacks or leaves empty.
-func diagnose(path string) []string {
+// missing returns the headings that the file lacks or leaves empty.
+func (r *Report) missing(path string) []string {
 	data, _ := os.ReadFile(path) // a missing file lacks every heading
 	filled := make(map[string]bool)
 	heading := ""
@@ -214,7 +233,7 @@ func diagnose(path string) []string {
 		}
 	}
 	var missing []string
-	for _, part := range diagnosisParts {
+	for _, part := range r.Parts {
 		if !filled[strings.ToLower(part)] {
 			missing = append(missing, `"## `+part+`"`)
 		}

@@ -27,10 +27,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/signal"
-	"path"
 	"runtime"
+	"slices"
+	"strings"
 
 	"golang-interview/tools/internal/repo"
 )
@@ -48,7 +50,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	unit := flags.String("unit", "", "limit the run to one `unit`, such as lifetimes or debug/01")
 	solutions := flags.Bool("solutions", false, "check only the solutions")
 	count := flags.Int("count", 0, "run each suite `n` times instead of the count in the spec")
-	least := flags.Int("min-mutants", 0, "require at least `n` mutants of every unit whose name ends in /build")
+	least := flags.Int("min-mutants", 0, "require at least `n` mutants of every unit such as 2-concurrency/lifetimes, over all of its parts")
 	own := flags.String("mine", "", "grade your own work in one `unit`")
 	tests := flags.String("tests", "", "grade the tests that you wrote in one `unit`")
 	debug := flags.String("debug", "", "grade your repair of the program in one `unit`")
@@ -123,17 +125,24 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		go func() { reports[i] <- g.gradeUnit(ctx, u, !*solutions) }()
 	}
 	var total tally
+	mutants := make(map[string]int) // by unit, without the name of the part
 	for _, ch := range reports {
 		rep := <-ch
 		if ctx.Err() != nil {
 			return fail(ctx.Err())
 		}
 		rep.print(stdout)
-		if n := len(rep.unit.Spec.Mutants); n < *least && path.Base(rep.unit.Name) == "build" {
-			fmt.Fprintf(stdout, "  FAIL  has %d mutants; want at least %d\n", n, *least)
-			total.worst = max(total.worst, statusFailed)
+		if strings.Count(rep.unit.Name, "/") >= 2 { // level/unit/part
+			parts := strings.SplitN(rep.unit.Name, "/", 3)
+			mutants[parts[0]+"/"+parts[1]] += len(rep.unit.Spec.Mutants)
 		}
 		total.add(rep)
+	}
+	for _, name := range slices.Sorted(maps.Keys(mutants)) {
+		if n := mutants[name]; n < *least {
+			fmt.Fprintf(stdout, "FAIL %s has %d mutants; want at least %d\n", name, n, *least)
+			total.worst = max(total.worst, statusFailed)
+		}
 	}
 	fmt.Fprintln(stdout, total.String())
 	return int(total.worst)

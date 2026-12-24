@@ -1,0 +1,107 @@
+{
+  "pass": 9,
+  "questions": [
+    {
+      "id": "bench-a",
+      "ask": "BenchmarkA_Mix: does it measure what its name says?",
+      "choices": [
+        "valid",
+        "dead code",
+        "setup included",
+        "the input changes"
+      ]
+    },
+    {
+      "id": "bench-b",
+      "ask": "BenchmarkB_Sort",
+      "choices": [
+        "valid",
+        "dead code",
+        "setup included",
+        "the input changes"
+      ]
+    },
+    {
+      "id": "bench-c",
+      "ask": "BenchmarkC_CountWords",
+      "choices": [
+        "valid",
+        "dead code",
+        "setup included",
+        "the input changes"
+      ]
+    },
+    {
+      "id": "bench-d",
+      "ask": "BenchmarkD_Reverse",
+      "choices": [
+        "valid",
+        "dead code",
+        "setup included",
+        "the input changes"
+      ]
+    },
+    {
+      "id": "table-search",
+      "ask": "What does the table say about Search?",
+      "choices": [
+        "faster",
+        "slower",
+        "no difference shown"
+      ]
+    },
+    {
+      "id": "table-add",
+      "ask": "What does the table say about Add?",
+      "choices": [
+        "faster",
+        "slower",
+        "no difference shown"
+      ]
+    },
+    {
+      "id": "table-delete",
+      "ask": "What does the table say about Delete?",
+      "choices": [
+        "faster",
+        "slower",
+        "no difference shown"
+      ]
+    },
+    {
+      "id": "one-sample",
+      "ask": "Somebody ran a benchmark once before and once after a change: 512 ns/op, then 498 ns/op. What does this show?",
+      "choices": [
+        "faster",
+        "slower",
+        "no difference shown"
+      ]
+    },
+    {
+      "id": "diff-more",
+      "ask": "Which function needs more time in the new version of the program?",
+      "choices": [
+        "decode",
+        "validate",
+        "enrich",
+        "encode"
+      ]
+    },
+    {
+      "id": "diff-less",
+      "ask": "Which function needs less time?",
+      "choices": [
+        "decode",
+        "validate",
+        "enrich",
+        "encode"
+      ]
+    },
+    {
+      "id": "false-sharing",
+      "ask": "How many times longer does it take if the four counters are next to each other?",
+      "unit": "times",
+      "factor": 3.5
+    }
+  ]
+}

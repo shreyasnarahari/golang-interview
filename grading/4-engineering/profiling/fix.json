@@ -1,0 +1,55 @@
+{
+  "replace": {
+    "search.go": "../solution/fix/search.go"
+  },
+  "count": 2,
+  "timeout": "60s",
+  "noRace": true,
+  "fix": {
+    "original": {
+      "search.go": "search.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "report": {
+      "file": "RESULTS.md",
+      "parts": [
+        "Hypothesis",
+        "Profile",
+        "Change",
+        "Benchstat"
+      ]
+    }
+  },
+  "mutants": [
+    {
+      "name": "ties-in-any-order",
+      "old": "\treturn cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.doc.ID, b.doc.ID))",
+      "new": "\treturn cmp.Compare(b.score, a.score)",
+      "why": "two equal hits are not ordered by ID"
+    },
+    {
+      "name": "case-counts",
+      "old": "strings.Fields(strings.ToLower(query))",
+      "new": "strings.Fields(query)",
+      "why": "the query is not converted"
+    },
+    {
+      "name": "keeps-the-first-k",
+      "old": "\t\t\tif compare(best[k-1], h) < 0 {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tbest = best[:k-1]\n",
+      "new": "\t\t\tcontinue\n",
+      "why": "the best ones are lost if they come late"
+    },
+    {
+      "name": "any-word",
+      "old": "\t\tif n == 0 {\n\t\t\treturn 0\n\t\t}\n",
+      "new": "",
+      "why": "one word of the query is enough"
+    },
+    {
+      "name": "slow-add",
+      "old": "\tx.entries = append(x.entries, entry{d, strings.ToLower(d.Title)})",
+      "new": "\tfor range 3 {\n\t\t_ = strings.Fields(strings.ToUpper(d.Title))\n\t}\n\tx.entries = append(x.entries, entry{d, strings.ToLower(d.Title)})",
+      "why": "the index does its work twice"
+    }
+  ]
+}

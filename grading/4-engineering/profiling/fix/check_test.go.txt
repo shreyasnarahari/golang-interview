@@ -1,0 +1,142 @@
+package search
+
+import (
+	"cmp"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// original is the index as it was given.
+type original struct{ entries []originalEntry }
+
+type originalEntry struct {
+	doc   Doc
+	lower string
+}
+
+func (x *original) Add(d Doc) {
+	x.entries = append(x.entries, originalEntry{d, strings.ToLower(d.Title)})
+}
+
+func (x *original) Search(query string, k int) []Doc {
+	type hit struct {
+		doc   Doc
+		score int
+	}
+	var hits []hit
+	for _, e := range x.entries {
+		if s := originalScore(e.lower, query); s > 0 {
+			hits = append(hits, hit{e.doc, s})
+		}
+	}
+	slices.SortFunc(hits, func(a, b hit) int {
+		return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.doc.ID, b.doc.ID))
+	})
+	var best []Doc
+	for _, h := range hits[:min(k, len(hits))] {
+		best = append(best, h.doc)
+	}
+	return best
+}
+
+func originalScore(title, query string) int {
+	total := 0
+	for _, word := range strings.Fields(strings.ToLower(query)) {
+		n := strings.Count(title, word)
+		if n == 0 {
+			return 0
+		}
+		total += n
+	}
+	return total
+}
+
+var vocabulary = []string{"Go", "Memory", "Model", "Race", "Channel", "Select", "Profile", "Heap", "Stack", "Trace", "Lock", "Atomic", "Straße", "ÉCOLE"}
+
+func docs(n int, seed uint64) []Doc {
+	rnd := rand.New(rand.NewPCG(seed, 7))
+	out := make([]Doc, n)
+	for i := range out {
+		title := ""
+		for range 4 {
+			title += vocabulary[rnd.IntN(len(vocabulary))] + fmt.Sprintf("-%d ", rnd.IntN(50))
+		}
+		out[i] = Doc{i, title}
+	}
+	rnd.Shuffle(n, func(i, j int) { out[i], out[j] = out[j], out[i] })
+	return out
+}
+
+func TestSameResults(t *testing.T) {
+	for seed := range uint64(5) {
+		var want original
+		var got Index
+		for _, d := range docs(300, seed) {
+			want.Add(d)
+			got.Add(d)
+		}
+		for _, query := range []string{"go", "MEMORY race", "e", "-1", "straße", "école é", "go go", "none", "", "  ", "o c"} {
+			for _, k := range []int{0, 1, 2, 10, 299, 1000} {
+				if w, g := want.Search(query, k), got.Search(query, k); !slices.Equal(w, g) {
+					t.Fatalf("Search(%q, %d) = %v; want %v", query, k, g, w)
+				}
+			}
+		}
+	}
+}
+
+// fastest returns the shortest of several runs of each function. They take turns, so
+// that a slow moment of the machine hits both.
+func fastest(old, yours func()) (time.Duration, time.Duration) {
+	a, b := time.Hour, time.Hour
+	for range 25 {
+		start := time.Now()
+		old()
+		a = min(a, time.Since(start))
+		start = time.Now()
+		yours()
+		b = min(b, time.Since(start))
+	}
+	return a, b
+}
+
+func TestSpeed(t *testing.T) {
+	list := docs(5000, 1)
+	var old original
+	var yours Index
+	for _, d := range list {
+		old.Add(d)
+		yours.Add(d)
+	}
+	a, b := fastest(
+		func() { old.Search("memory race", 10) },
+		func() { yours.Search("memory race", 10) },
+	)
+	t.Logf("Search: original %v, yours %v, %.1f times as fast", a, b, float64(a)/float64(b))
+	if float64(a) < 2.5*float64(b) {
+		t.Errorf("Search is %.1f times as fast; want at least 2.5", float64(a)/float64(b))
+	}
+	a, b = fastest(
+		func() {
+			var x original
+			for _, d := range list {
+				x.Add(d)
+			}
+		},
+		func() {
+			var x Index
+			for _, d := range list {
+				x.Add(d)
+			}
+			x.Search("a", 1) // so that work cannot be hidden in the first search
+		},
+	)
+	t.Logf("5000 times Add: original %v, yours %v", a, b)
+	if float64(b) > 1.4*float64(a)+float64(200*time.Microsecond) {
+		t.Errorf("adding 5000 documents takes %v; the original needs %v", b, a)
+	}
+}

@@ -2,7 +2,7 @@
 //
 //	go run ./tools/lab predict allocation    write predictions.json, to fill in
 //	go run ./tools/lab measure allocation    compare your predictions with reality
-//	go run ./tools/lab check allocation      grade your version of the lab's fix part
+//	go run ./tools/lab check allocation      grade your repair of the unit's programs
 //	go run ./tools/lab verify [allocation]   compare the answer keys with reality (CI)
 //
 // A lab is a directory named lab with a questions.json (see Lab). Its answers
@@ -26,6 +26,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -368,13 +369,9 @@ func (l *Lab) verify(ctx context.Context, w io.Writer, root string) error {
 	return nil
 }
 
-// check grades the learner's version of the unit's fix part.
+// check grades the learner's repair of every program in the lab's unit.
 func (l *Lab) check(ctx context.Context, w io.Writer, root string) error {
-	unit := strings.TrimSuffix(l.name, "lab") + "fix"
-	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(unit))); err != nil {
-		return fmt.Errorf("%s has nothing to fix", l.name)
-	}
-	cmd := exec.CommandContext(ctx, "go", "run", "./tools/grade", "-debug", unit)
+	cmd := exec.CommandContext(ctx, "go", "run", "./tools/grade", "-debug", path.Dir(l.name))
 	cmd.Dir = root
 	cmd.Stdout, cmd.Stderr = w, os.Stderr
 	if err := cmd.Run(); err != nil {

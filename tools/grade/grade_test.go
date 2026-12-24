@@ -184,7 +184,7 @@ func TestDebugAcceptsACompleteRepair(t *testing.T) {
 		"PASS TestHidden",
 		"PASS accepts your fix",
 		"PASS rejects the original: TestLastElementCounts",
-		"PASS complete;...",
+		"PASS complete; compare it with the one in the solution directory",
 	)
 }
 
@@ -225,11 +225,11 @@ func TestMinMutants(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	for path, data := range map[string]string{
-		"go.mod":                  "module x\n",
-		"unit/build/a.go":         "package a\n\nconst A = 1\n",
-		"unit/build/b.txt":        "package a\n\nconst A = 2\n",
-		"unit/build/a_test.go":    "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif A != 2 {\n\t\tt.Fail()\n\t}\n}\n",
-		"grading/unit/build.json": `{"replace": {"a.go": "b.txt"}}`,
+		"go.mod":                      "module x\n",
+		"1-x/unit/build/a.go":         "package a\n\nconst A = 1\n",
+		"1-x/unit/build/b.txt":        "package a\n\nconst A = 2\n",
+		"1-x/unit/build/a_test.go":    "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif A != 2 {\n\t\tt.Fail()\n\t}\n}\n",
+		"grading/1-x/unit/build.json": `{"replace": {"a.go": "b.txt"}}`,
 	} {
 		file := filepath.Join(root, path)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {

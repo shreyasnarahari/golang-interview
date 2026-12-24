@@ -26,7 +26,8 @@ type buildError struct{ output string }
 
 func (e *buildError) Error() string { return "does not compile:\n" + e.output }
 
-// build compiles the unit's suite with -race and the files of o swapped in.
+// build compiles the unit's suite with the files of o swapped in, and with -race
+// unless the spec says otherwise.
 func (u *Unit) build(ctx context.Context, tmp string, o overlay) (*suite, error) {
 	work, err := os.MkdirTemp(tmp, "build-")
 	if err != nil {
@@ -37,7 +38,10 @@ func (u *Unit) build(ctx context.Context, tmp string, o overlay) (*suite, error)
 		dir:     u.path(u.Spec.Package),
 		timeout: u.Timeout,
 	}
-	args := []string{"test", "-race", "-c", "-o", s.bin}
+	args := []string{"test", "-c", "-o", s.bin}
+	if !u.Spec.NoRace {
+		args = append(args, "-race")
+	}
 	if len(o) > 0 {
 		data, err := json.Marshal(map[string]any{"Replace": o})
 		if err != nil {
