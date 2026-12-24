@@ -14,7 +14,7 @@ permissions:
 env:
   # The tests in internal/claims/ describe this Go version. Moving to the next
   # one is a deliberate step, because they may show that notes are out of date.
-  GO_VERSION: "1.27.x"
+  GO_VERSION: "1.27.5"
 
 jobs:
   # The same command as on your own machine.
@@ -27,7 +27,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
-          check-latest: true
           cache: false
       - uses: actions/cache@v6
         with:
@@ -47,7 +46,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
-          check-latest: true
           cache: false
       - run: make tools
       - run: make vuln
@@ -62,6 +60,5 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
-          check-latest: true
           cache: false
       - run: make soak

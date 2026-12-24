@@ -4,7 +4,7 @@ Exercises, notes and labs for learning Go, from the basics to the runtime.
 
 > **This repository is being rebuilt.** It began as interview flashcards, and is becoming a path to working Go skill. [`plan/`](plan/) has the three stages. Stage 1 made the tests, the reference solutions and the technical statements trustworthy. Stages 2 and 3 will replace most of the exercises and all four capstones, so expect directories to move.
 
-You need **Go 1.27** or newer. The exercises use only the standard library.
+You need **Go 1.27.5** or newer, which `go.mod` requires. The exercises use only the standard library.
 
 ## Practise
 

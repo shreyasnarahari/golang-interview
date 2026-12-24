@@ -4,7 +4,7 @@
 - **Branch:** `stage-1-trust`
 - **Depends on:** nothing
 - **Next stage:** [2-next.md](2-next.md)
-- **Status:** done, not pushed. See "Handoff out" at the end.
+- **Status:** done, on local `main`, not pushed. See "Handoff out" at the end.
 
 This stage adds no new curriculum. It makes tests reject wrong answers, fixes reference code that is wrong, corrects false statements, and builds the grading tool that Stages 2 and 3 rely on.
 
@@ -774,7 +774,7 @@ Stage 2 reads this section first.
   - *Lint suppressions* use `//nolint:staticcheck // reason`. golangci-lint ignores `//lint:ignore`. Two findings (SA4006) were not intentional code but a side effect of stubs that panic, so `.golangci.yml` excludes SA4006, SA4008 and SA4017 in stub tests, and nothing else.
   - *`make ci` needs `make tools` once.* The linter is pinned in the Makefile and installed in `.bin/`. A `tool` directive would have added several hundred indirect dependencies to `go.mod`.
   - *`make ci` also runs `tooltest`,* the tests of `tools/`. The list in WP8 left them out.
-  - *CI* uses Go 1.27.x and not `stable`, because `internal/claims/` describes 1.27. `govulncheck` is a job of its own.
+  - *CI* uses Go 1.27.5 and not `stable`, because `internal/claims/` describes 1.27. `govulncheck` is a job of its own.
   - *mini-redis* has exported `IdleTimeout` and `WriteTimeout` fields. The suite must also compile against the stub, so without them no test could reach the deadlines. For the same reason `FuzzExecute` talks to a running server.
   - *kv-store:* the snapshot test also calls `Set`, because holding only the read lock would still block readers once a writer waits. `TestTTLExpiry` checks `Len` before `Get`, which purges the key.
   - *job-queue:* `TestConcurrentSubmitAndShutdown` submits until it is rejected. With 50 jobs each, the submitters were usually done before the shutdown began.
@@ -795,9 +795,9 @@ Stage 2 reads this section first.
   - **`go run` always exits with 1** when the program fails. Build `tools/grade` to see its exit codes 1 and 2.
   - **A mutant may survive because another call hides it.** Run a new test against its mutant before trusting it. One of the mutants written here survived the first time.
 - **Open questions for the owner:**
-  - `make vuln` fails with the installed go1.27.2 because of four advisories in the standard library. All are fixed in go1.27.5, where the check passes. Upgrade, or add `toolchain go1.27.5` to `go.mod`?
-  - Should the topics in `notes-from-review.md` get units, or stay recall-only?
-  - `grade.json` sits beside the stubs and gives away hints. Is that acceptable for learners? Stage 2's hidden mutants for `4-engineering/testing` will need an answer.
+  - *Answered 2026-12-24:* `make vuln` failed on go1.27.2 because of four standard library advisories. `go.mod` and CI now require go1.27.5, and the whole gate passes on it.
+  - *Answered:* the topics in `notes-from-review.md` are covered in Stage 2.
+  - *Answered:* `grade.json` moves out of the unit directories, in Stage 2 part A.
 
 What Stage 2 can rely on once the gate passes:
 
