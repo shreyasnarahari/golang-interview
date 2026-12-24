@@ -94,4 +94,4 @@ make tools   # once
 make ci      # everything that CI runs on a pull request
 ```
 
-It takes some minutes: formatting, lint, the tools, all solutions and more than 280 broken variants, the claims, the programs and links in the Markdown files, and the labs. The [Makefile](Makefile) lists the single targets.
+It takes about six minutes: formatting, lint, the tools, all solutions and more than 280 broken variants, the claims, the programs and links in the Markdown files, and the labs. The [Makefile](Makefile) lists the single targets.

@@ -11,7 +11,7 @@
 #
 # Check the repository
 #   make tools      install the pinned linter, vulnerability checker and benchstat in .bin/ (once)
-#   make ci         everything that CI runs on a pull request
+#   make ci         everything that CI runs on a pull request: check-repo and grade
 #   make fmt        fail if a file is not formatted with gofmt
 #   make vet        go vet
 #   make lint       golangci-lint
@@ -23,9 +23,9 @@
 #   make mdcheck    run the complete programs embedded in Markdown
 #   make labs       compare the answer keys of all labs with a measurement
 #   make vuln       govulncheck
-#   make soak       run every solution 100 times to find flaky tests (several minutes)
+#   make soak       run every solution 100 times to find flaky tests; U=2-concurrency for a part
 
-.PHONY: try tests debug predict measure check anki tools ci fmt vet lint build tooltest grade test race claims mdcheck labs vuln soak
+.PHONY: try tests debug predict measure check anki tools ci check-repo fmt vet lint build tooltest grade test race claims mdcheck labs vuln soak
 
 # Tool versions are pinned here and nowhere else. CI installs them with
 # `make tools`. They are not `tool` directives in go.mod, because golangci-lint
@@ -45,7 +45,7 @@ grade:
 	go run ./tools/grade -min-mutants 4
 
 soak:
-	go run ./tools/grade -solutions -count 100
+	go run ./tools/grade -solutions -count 100 $(if $(U),-unit $(U))
 
 tooltest:
 	go test ./tools/...
@@ -100,4 +100,7 @@ vuln:
 	@test -x $(TOOLS)/govulncheck || { echo "govulncheck is not installed; run: make tools"; exit 1; }
 	$(TOOLS)/govulncheck ./...
 
-ci: fmt vet lint build tooltest grade claims mdcheck labs
+# CI runs these two at the same time, each on a machine of its own.
+ci: check-repo grade
+
+check-repo: fmt vet lint build tooltest claims mdcheck labs
