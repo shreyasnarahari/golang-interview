@@ -407,16 +407,19 @@ Update this whenever a session stops.
 
 Stage 3 reads this section first.
 
-- **Finished on / final commit:** 2026-12-25, branch `stage-2-skill-path`. The last change of code is @@COMMIT@@; this section was filled in after it.
+- **Finished on / final commit:** 2026-12-25, branch `stage-2-skill-path`. The last change of code is `ea18fc6`; this section was filled in after it.
 - **Exit gate output,** with go1.27.5 on linux/amd64:
 
   ```
-  make ci                                exit 0, 5m47s
+  make ci                                exit 0, 6m30s, from a clean clone
     grade: 52 units, 0 failing solutions, 288 mutants, 288 killed, 0 survivors, 0 spec errors, 23 broken programs
     mdcheck: 22 programs run, 0 failed, 100 fragments skipped, 0 broken links
     make labs: 7 answer keys, 0 answers out of date
-  make soak (solutions 100 times)        @@SOAK@@
+  make vuln                              no vulnerabilities found
+  make soak (solutions 100 times)        exit 0 for every level, 35 minutes in total
   ```
+
+  Levels 3 and 4 failed the first soak: three checks failed once each in 100 runs. Two measured speed while other suites used the CPU, and one had limits of 250 ms for work that has nothing to do with time. After `ea18fc6`, both levels passed. The other levels passed at `c2c6538`, and nothing in them has changed since.
 
 - **Totals:** 16 units (`grade` counts each part of a unit), 288 mutants, 7 labs and quizzes with 72 questions, 12 programs in `debug/` and 11 more broken programs inside the units.
 - **Changes from this plan, and why:**
@@ -437,13 +440,14 @@ Stage 3 reads this section first.
   - The labs of `gc`, `scheduler-netpoller` and `observability` have been measured on one machine (8 CPUs, WSL2). The tolerances are wide, but a machine with 2 CPUs has not been tried.
   - `internal/claims/` covers the statements that can be tested cheaply. Statements about history ("since Go 1.x") rely on the release notes that they link to.
 - **Components worth reusing in Stage 3:** `group` (C1), `Cache` (C3), slow-request recorder (E4), HTTP shutdown sequence (F), and: `fetch` (C4) with its layered time limits, `batcher` (C2) for group commits, `logline` (E1), `transaction` (G3), and the way in which `http-service/build/process_test.go` starts the test binary as a real process, so that the grader's overlay applies to it.
-- **Tool changes since Stage 1:** `grade` finds specs in `grading/`, and has `-tests`, `-debug`, `-hints` and `-min-mutants`. A spec can have `fix` (a broken program with a hidden check, a regression test and a report), `pass` (the learner writes the tests), `repeat` (several processes) and `noRace`. New: `lab`, `newunit`, and link checking in `mdcheck`.
+- **Tool changes since Stage 1:** `grade` finds specs in `grading/`, and has `-tests`, `-debug`, `-hints` and `-min-mutants`. A spec can have `fix` (a broken program with a hidden check, a regression test and a report), `pass` (the learner writes the tests), `repeat` (several processes), `noRace`, and `exclusive` (runs while no other suite does, for measurements of speed). New: `lab`, `newunit`, and link checking in `mdcheck`.
 - **New traps worth knowing:**
   - **Time passing in a `synctest` bubble orders nothing.** A read before a timer's write is a race. Use an atomic.
   - **The clock of a bubble stops when its main function returns.** Goroutines that only sleep then count as leaked.
   - **`&x` in a branch moves `x` to the heap for every call,** also for those that do not take the branch.
   - **`go vet` and `golangci-lint` see stubs.** Tests of code that panics look unreachable to them, see `.golangci.yml`.
-  - **Measure before you write a number down.** At least ten figures and four symptoms in this stage were wrong at first and were corrected by running them.
+  - **Measure before you write a number down.** Several figures, symptoms and even reference solutions in this stage were wrong at first, and only running them showed it.
+  - **A single pass proves little.** The three checks above had passed several times before the soak found them.
 - **Open questions for the owner:**
   - `grading/` is visible to anybody who looks. Is that enough, or should the answers be on a branch of their own?
-  - The labs take about 50 seconds of `make ci`. If CI becomes too slow, they could run at night only.
+  - The labs take about 43 seconds of `make ci`. If CI becomes too slow, they could run at night only.
