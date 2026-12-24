@@ -1,0 +1,40 @@
+{
+  "questions": [
+    {
+      "id": "threads-network",
+      "ask": "1,000 goroutines wait for data on 1,000 TCP connections. How many threads does the process start for them?",
+      "unit": "threads",
+      "abs": 20
+    },
+    {
+      "id": "threads-mutex",
+      "ask": "1,000 goroutines wait for the same sync.Mutex. How many threads does the process start for them?",
+      "unit": "threads",
+      "abs": 20
+    },
+    {
+      "id": "threads-syscall",
+      "ask": "1,000 goroutines are blocked in a system call, a read from a pipe with syscall.Read. How many threads does the process start for them?",
+      "unit": "threads",
+      "factor": 1.1
+    },
+    {
+      "id": "runs-first",
+      "ask": "With GOMAXPROCS=1, a goroutine starts goroutines number 0, 1, 2, 3 and 4 and then waits for them. Which number runs first?"
+    },
+    {
+      "id": "endless-loop",
+      "ask": "With GOMAXPROCS=1, one goroutine runs `for { x++ }`. Another one becomes ready. How long until it runs?",
+      "unit": "milliseconds",
+      "factor": 3
+    },
+    {
+      "id": "container",
+      "ask": "A container on a machine with 8 CPUs has a CPU limit of 2.5. What is GOMAXPROCS, if nobody sets it?"
+    },
+    {
+      "id": "container-small",
+      "ask": "The same with a CPU limit of 0.5."
+    }
+  ]
+}

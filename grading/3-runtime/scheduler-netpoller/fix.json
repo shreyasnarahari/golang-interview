@@ -1,0 +1,39 @@
+{
+  "replace": {
+    "docs.go": "../solution/fix/docs.go"
+  },
+  "timeout": "60s",
+  "noRace": true,
+  "fix": {
+    "original": {
+      "docs.go": "docs.go.txt"
+    },
+    "check": "check_test.go.txt"
+  },
+  "mutants": [
+    {
+      "name": "one-at-a-time",
+      "old": "max(1, runtime.GOMAXPROCS(0)-1)",
+      "new": "max(1, runtime.GOMAXPROCS(0)-3)",
+      "why": "most of the CPU time is wasted"
+    },
+    {
+      "name": "far-too-many",
+      "old": "max(1, runtime.GOMAXPROCS(0)-1)",
+      "new": "max(1, runtime.GOMAXPROCS(0)*100)",
+      "why": "the limit does not limit anything"
+    },
+    {
+      "name": "cannot-leave-the-queue",
+      "old": "\tselect {\n\tcase s.slots <- struct{}{}:\n\t\tdefer func() { <-s.slots }()\n\tcase <-ctx.Done():\n\t\treturn \"\", context.Cause(ctx)\n\t}\n",
+      "new": "\ts.slots <- struct{}{}\n\tdefer func() { <-s.slots }()\n",
+      "why": "a client that has gone still waits for its turn and is rendered"
+    },
+    {
+      "name": "place-is-lost",
+      "old": "\t\tdefer func() { <-s.slots }()\n",
+      "new": "",
+      "why": "a rendering does not give its place back"
+    }
+  ]
+}

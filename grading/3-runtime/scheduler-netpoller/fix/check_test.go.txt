@@ -1,0 +1,132 @@
+package docs
+
+import (
+	"context"
+	"errors"
+	"runtime"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+const pages = 60
+
+type server interface {
+	Lookup(string) string
+	Render(context.Context, string, int) (string, error)
+}
+
+// original is the server as it was given.
+type original struct{}
+
+func (original) Lookup(string) string { return "A" }
+func (original) Render(ctx context.Context, id string, n int) (string, error) {
+	if ctx.Err() != nil {
+		return "", context.Cause(ctx)
+	}
+	return render(id, n), nil
+}
+
+// load returns the 99th percentile of the cheap requests and the number of
+// renderings that were done.
+func load(s server) (p99 time.Duration, done int64) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var rendered atomic.Int64
+	var clients sync.WaitGroup
+	for range 40 {
+		clients.Go(func() {
+			for ctx.Err() == nil {
+				if _, err := s.Render(ctx, "a", pages); err == nil && ctx.Err() == nil {
+					rendered.Add(1)
+				}
+			}
+		})
+	}
+	const requests = 300
+	latencies := make([]time.Duration, requests)
+	begin := time.Now()
+	for i := range requests {
+		due := begin.Add(time.Duration(i) * 3 * time.Millisecond)
+		time.Sleep(time.Until(due))
+		clients.Go(func() {
+			s.Lookup("a")
+			latencies[i] = time.Since(due)
+		})
+	}
+	for time.Since(begin) < 1200*time.Millisecond {
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	clients.Wait()
+	slices.Sort(latencies)
+	return latencies[requests*99/100], rendered.Load()
+}
+
+func TestCheapRequestsAreFast(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(4))
+	oldP99, oldDone := load(original{})
+	p99, done := load(New(map[string]string{"a": "A"}))
+	t.Logf("original: p99 %v, %d renderings; yours: p99 %v, %d renderings", oldP99, oldDone, p99, done)
+	if p99 > oldP99/4 {
+		t.Errorf("the 99th percentile is %v; want at most a quarter of %v", p99, oldP99)
+	}
+	if done*10 < oldDone*6 {
+		t.Errorf("only %d renderings were done; the original did %d in the same time", done, oldDone)
+	}
+}
+
+func TestResults(t *testing.T) {
+	s := New(map[string]string{"a": "A"})
+	if got := s.Lookup("a") + s.Lookup("b"); got != "A" {
+		t.Errorf("Lookup(a) + Lookup(b) = %q; want A", got)
+	}
+	want := render("a", 1)
+	if got, err := s.Render(t.Context(), "a", 1); got != want || err != nil {
+		t.Errorf("Render = %q, %v; want %q", got, err, want)
+	}
+}
+
+func TestWaitingRequestsCanLeave(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(4))
+	s := New(nil)
+	var busy sync.WaitGroup
+	for range 12 {
+		busy.Go(func() { _, _ = s.Render(context.Background(), "a", 10*pages) })
+	}
+	time.Sleep(20 * time.Millisecond)
+	gone := errors.New("client went away")
+	ctx, cancel := context.WithCancelCause(t.Context())
+	var waiting sync.WaitGroup
+	var late atomic.Int32
+	for range 10 {
+		waiting.Go(func() {
+			if _, err := s.Render(ctx, "a", 10*pages); err != nil && !errors.Is(err, gone) {
+				t.Errorf("error = %v; want %v", err, gone)
+			} else if err == nil {
+				late.Add(1)
+			}
+		})
+	}
+	time.Sleep(20 * time.Millisecond)
+	cancel(gone)
+	waiting.Wait()
+	if n := late.Load(); n > 4 {
+		t.Errorf("%d of 10 requests were still rendered after their clients had gone", n)
+	}
+	busy.Wait()
+	// The places of those who left are free again.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 8 {
+			_, _ = s.Render(context.Background(), "a", 1)
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no rendering is possible any more")
+	}
+}
