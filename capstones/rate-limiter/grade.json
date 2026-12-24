@@ -5,5 +5,48 @@
   },
   "count": 3,
   "timeout": "30s",
-  "mutants": []
+  "mutants": [
+    {
+      "name": "no-burst-cap",
+      "file": "solution/limiter.go",
+      "old": "if b.tokens > tb.burst {",
+      "new": "if false {",
+      "why": "idle time piles up unlimited tokens"
+    },
+    {
+      "name": "fixed-window",
+      "file": "solution/limiter.go",
+      "old": "weighted := c.prev*(1-float64(elapsed)/float64(sw.window)) + c.curr",
+      "new": "weighted := c.curr",
+      "why": "forgets the previous window, so twice the limit fits around a boundary"
+    },
+    {
+      "name": "stop-does-not-wait",
+      "file": "solution/limiter.go",
+      "old": "close(s.done) })\n\ts.wg.Wait()",
+      "new": "close(s.done) })",
+      "why": "Stop returns while a sweep may still be running"
+    },
+    {
+      "name": "evict-grants-quota",
+      "file": "solution/limiter.go",
+      "old": "if idle > maxIdle && refilled {",
+      "new": "_ = refilled\n\t\tif idle > maxIdle {",
+      "why": "evicting a key early hands it a full bucket"
+    },
+    {
+      "name": "evict-grants-window",
+      "file": "solution/limiter.go",
+      "old": "max(maxIdle, 2*sw.window)",
+      "new": "maxIdle",
+      "why": "evicting a key early hands it an empty window"
+    },
+    {
+      "name": "unlocked-allow",
+      "file": "solution/limiter.go",
+      "old": "\tnow := time.Now()\n\ttb.mu.Lock()\n\tdefer tb.mu.Unlock()\n\tb, ok",
+      "new": "\tnow := time.Now()\n\tb, ok",
+      "why": "concurrent requests for one key race"
+    }
+  ]
 }

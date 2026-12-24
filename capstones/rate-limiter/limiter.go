@@ -27,6 +27,9 @@ type Limiter interface {
 // IdleEvictor is implemented by limiters that can drop state for keys that
 // have been idle longer than maxIdle. EvictIdle reports how many keys were
 // evicted.
+//
+// Eviction must never create quota: a key that is evicted and then comes back
+// may not be allowed more requests than if it had been kept.
 type IdleEvictor interface {
 	EvictIdle(maxIdle time.Duration) int
 }
@@ -58,7 +61,8 @@ func (tb *TokenBucket) Allow(key string) bool {
 }
 
 // EvictIdle removes state for every key that has not been seen for longer
-// than maxIdle and returns the number of keys evicted.
+// than maxIdle and has its full quota back. It returns the number of keys
+// evicted.
 func (tb *TokenBucket) EvictIdle(maxIdle time.Duration) int {
 	panic("TODO: implement (*TokenBucket).EvictIdle")
 }
@@ -99,7 +103,8 @@ func (sw *SlidingWindow) Allow(key string) bool {
 }
 
 // EvictIdle removes state for every key that has not been seen for longer
-// than maxIdle and returns the number of keys evicted.
+// than maxIdle and has its full quota back. It returns the number of keys
+// evicted.
 func (sw *SlidingWindow) EvictIdle(maxIdle time.Duration) int {
 	panic("TODO: implement (*SlidingWindow).EvictIdle")
 }

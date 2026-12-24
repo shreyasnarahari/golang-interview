@@ -20,6 +20,7 @@ handling, in a package small enough to finish in one sitting.
 3. **Eviction** — per-key state must not grow without bound. Keys idle
    longer than a caller-supplied duration are dropped, either lazily via
    `EvictIdle` or in the background via a `Sweeper` with `Stop()`.
+   **Eviction must never create quota**, however short that duration is.
 4. **Concurrency safety** — every exported method is safe for concurrent
    use; the acceptance tests must pass under `go test -race`.
 
@@ -54,8 +55,12 @@ Semantics that the tests pin down:
   always allowed.
 - Burst-then-deny: exactly `rate` (or `limit`) requests pass, the next is
   denied.
-- Refill over time: after roughly one refill period at least one more
-  request fits. Tests use tens of milliseconds; keep total sleeps small.
+- Refill over time: a fifth of the refill period restores a fifth of the
+  tokens. Tests that depend on time use `testing/synctest`, so they are exact
+  and never really sleep.
+- Idle time never adds up to more than one burst.
+- However often `EvictIdle` runs, a client gets no request through that it
+  would not have got without eviction.
 - Keys are fully independent.
 - Concurrent hammering of one hot key admits **exactly** `rate`/`limit`
   requests when refill is negligible — no off-by-one, no lost updates.
@@ -101,6 +106,14 @@ options: lazy eviction on access (zero goroutines, but untouched keys
 linger) or a `Sweeper` goroutine on a `time.Ticker`. The sweeper shows the
 full lifecycle idiom: `done` channel + `sync.Once` for idempotent `Stop` +
 `sync.WaitGroup` so `Stop` blocks until the goroutine has exited.
+
+**Eviction must not reset quota.** Forgetting a key means its next request
+sees a full bucket. If "idle" only means "not seen for `maxIdle`", a client
+can spend its quota, wait a moment, and start again. The first version of the
+reference had this bug: with a limit of 5 per minute and an idle time of 5ms,
+one client got 50 requests through in about 60ms. So a key may go only when
+forgetting it changes nothing: when its bucket would have refilled anyway, or
+when two full windows have passed since its last request.
 
 **Time.** `time.Now()` in the hot path is fine (vDSO, no syscall on
 Linux). `time.Time` carries a monotonic reading, so `Sub` is immune to

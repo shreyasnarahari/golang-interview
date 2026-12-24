@@ -4,12 +4,24 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
 // Acceptance tests for the rate-limiter capstone. They are RED by design
-// until the stubs are implemented. Total sleep budget across all tests is
-// kept under 200ms.
+// until the stubs are implemented.
+//
+// Tests that depend on time run in a synctest bubble. Inside it time.Now and
+// time.Sleep use a virtual clock, so an hour passes at once and to the
+// nanosecond. Your implementation needs no injectable clock for this.
+
+// admitted returns how many requests in a row are allowed.
+func admitted(allow func() bool) (n int) {
+	for n < 1000 && allow() {
+		n++
+	}
+	return n
+}
 
 func TestTokenBucketBurstThenDeny(t *testing.T) {
 	tb := NewTokenBucket(5, time.Minute)
@@ -24,17 +36,16 @@ func TestTokenBucketBurstThenDeny(t *testing.T) {
 }
 
 func TestTokenBucketRefillsOverTime(t *testing.T) {
-	tb := NewTokenBucket(5, 40*time.Millisecond)
-	for range 5 {
-		tb.Allow("k")
-	}
-	if tb.Allow("k") {
-		t.Fatal("bucket should be empty after the burst")
-	}
-	time.Sleep(50 * time.Millisecond) // more than one full refill period
-	if !tb.Allow("k") {
-		t.Fatal("bucket should have refilled after 50ms")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		tb := NewTokenBucket(5, time.Minute)
+		if got := admitted(func() bool { return tb.Allow("k") }); got != 5 {
+			t.Fatalf("admitted %d; want the burst of 5", got)
+		}
+		time.Sleep(12*time.Second + time.Millisecond) // one token's worth
+		if got := admitted(func() bool { return tb.Allow("k") }); got != 1 {
+			t.Errorf("admitted %d after a fifth of the refill period; want 1", got)
+		}
+	})
 }
 
 func TestTokenBucketPerKeyIndependence(t *testing.T) {
@@ -75,23 +86,25 @@ func TestTokenBucketConcurrentHammering(t *testing.T) {
 }
 
 func TestTokenBucketEvictIdle(t *testing.T) {
-	tb := NewTokenBucket(5, time.Minute)
-	tb.Allow("a")
-	tb.Allow("b")
-	if got := tb.ActiveKeys(); got != 2 {
-		t.Fatalf("expected 2 active keys, got %d", got)
-	}
-	time.Sleep(10 * time.Millisecond)
-	if n := tb.EvictIdle(5 * time.Millisecond); n != 2 {
-		t.Fatalf("expected 2 evictions, got %d", n)
-	}
-	if got := tb.ActiveKeys(); got != 0 {
-		t.Fatalf("expected 0 active keys after eviction, got %d", got)
-	}
-	tb.Allow("c")
-	if n := tb.EvictIdle(time.Minute); n != 0 {
-		t.Fatalf("recently used key must not be evicted, evicted %d", n)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		tb := NewTokenBucket(5, time.Minute)
+		tb.Allow("a")
+		tb.Allow("b")
+		if got := tb.ActiveKeys(); got != 2 {
+			t.Fatalf("ActiveKeys = %d; want 2", got)
+		}
+		time.Sleep(2 * time.Minute) // long enough for both buckets to refill
+		tb.Allow("c")
+		if n := tb.EvictIdle(3 * time.Minute); n != 0 {
+			t.Errorf("evicted %d keys that were not idle for long enough", n)
+		}
+		if n := tb.EvictIdle(time.Minute); n != 2 {
+			t.Errorf("evicted %d keys; want a and b", n)
+		}
+		if got := tb.ActiveKeys(); got != 1 {
+			t.Errorf("ActiveKeys = %d after eviction; want only c", got)
+		}
+	})
 }
 
 func TestSlidingWindowBurstThenDeny(t *testing.T) {
@@ -107,21 +120,17 @@ func TestSlidingWindowBurstThenDeny(t *testing.T) {
 }
 
 func TestSlidingWindowRefillsOverTime(t *testing.T) {
-	sw := NewSlidingWindow(2, 80*time.Millisecond)
-	for i := range 2 {
-		if !sw.Allow("k") {
-			t.Fatalf("request %d should be allowed", i+1)
+	synctest.Test(t, func(t *testing.T) {
+		sw := NewSlidingWindow(4, time.Minute)
+		if got := admitted(func() bool { return sw.Allow("k") }); got != 4 {
+			t.Fatalf("admitted %d; want the limit of 4", got)
 		}
-	}
-	if sw.Allow("k") {
-		t.Fatal("limit should be reached")
-	}
-	// After ~1 window, the previous count is weighted by the remaining
-	// overlap, so at least one more request fits.
-	time.Sleep(90 * time.Millisecond)
-	if !sw.Allow("k") {
-		t.Fatal("window should have slid enough to allow another request")
-	}
+		// Halfway through the next window, half of the previous one still counts.
+		time.Sleep(90 * time.Second)
+		if got := admitted(func() bool { return sw.Allow("k") }); got != 2 {
+			t.Errorf("admitted %d after a window and a half; want 2", got)
+		}
+	})
 }
 
 func TestSlidingWindowPerKeyIndependence(t *testing.T) {
@@ -160,34 +169,43 @@ func TestSlidingWindowConcurrentHammering(t *testing.T) {
 }
 
 func TestSlidingWindowEvictIdle(t *testing.T) {
-	sw := NewSlidingWindow(5, time.Minute)
-	sw.Allow("a")
-	sw.Allow("b")
-	if got := sw.ActiveKeys(); got != 2 {
-		t.Fatalf("expected 2 active keys, got %d", got)
-	}
-	time.Sleep(10 * time.Millisecond)
-	if n := sw.EvictIdle(5 * time.Millisecond); n != 2 {
-		t.Fatalf("expected 2 evictions, got %d", n)
-	}
-	if got := sw.ActiveKeys(); got != 0 {
-		t.Fatalf("expected 0 active keys after eviction, got %d", got)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		sw := NewSlidingWindow(5, time.Minute)
+		sw.Allow("a")
+		sw.Allow("b")
+		if got := sw.ActiveKeys(); got != 2 {
+			t.Fatalf("ActiveKeys = %d; want 2", got)
+		}
+		time.Sleep(3 * time.Minute) // long enough for both windows to pass
+		sw.Allow("c")
+		if n := sw.EvictIdle(4 * time.Minute); n != 0 {
+			t.Errorf("evicted %d keys that were not idle for long enough", n)
+		}
+		if n := sw.EvictIdle(time.Minute); n != 2 {
+			t.Errorf("evicted %d keys; want a and b", n)
+		}
+		if got := sw.ActiveKeys(); got != 1 {
+			t.Errorf("ActiveKeys = %d after eviction; want only c", got)
+		}
+	})
 }
 
 func TestSweeperEvictsIdleKeys(t *testing.T) {
-	sw := NewSlidingWindow(5, 50*time.Millisecond)
-	sw.Allow("x")
-	if got := sw.ActiveKeys(); got != 1 {
-		t.Fatalf("expected 1 active key, got %d", got)
-	}
-	s := NewSweeper(sw, 5*time.Millisecond, 8*time.Millisecond)
-	time.Sleep(30 * time.Millisecond)
-	s.Stop()
-	if got := sw.ActiveKeys(); got != 0 {
-		t.Fatalf("sweeper should have evicted the idle key, %d remain", got)
-	}
-	s.Stop() // a second Stop must not panic or deadlock
+	synctest.Test(t, func(t *testing.T) {
+		sw := NewSlidingWindow(5, time.Minute)
+		sw.Allow("x")
+		s := NewSweeper(sw, time.Second, 10*time.Second)
+		defer s.Stop() // a second Stop must not panic or deadlock
+		time.Sleep(time.Minute)
+		if got := sw.ActiveKeys(); got != 1 {
+			t.Errorf("ActiveKeys = %d before the quota is restored; want 1", got)
+		}
+		time.Sleep(2 * time.Minute)
+		s.Stop()
+		if got := sw.ActiveKeys(); got != 0 {
+			t.Errorf("the sweeper left %d idle keys", got)
+		}
+	})
 }
 
 func TestLimitersImplementInterfaces(t *testing.T) {
@@ -195,4 +213,83 @@ func TestLimitersImplementInterfaces(t *testing.T) {
 	var _ Limiter = NewSlidingWindow(1, time.Second)
 	var _ IdleEvictor = NewTokenBucket(1, time.Second)
 	var _ IdleEvictor = NewSlidingWindow(1, time.Second)
+}
+
+func TestIdleDoesNotExceedBurst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tb := NewTokenBucket(5, time.Minute)
+		tb.Allow("k")
+		time.Sleep(time.Hour)
+		if got := admitted(func() bool { return tb.Allow("k") }); got != 5 {
+			t.Errorf("admitted %d after a long idle; want the burst of 5", got)
+		}
+	})
+}
+
+func TestWindowBoundary(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sw := NewSlidingWindow(10, time.Minute)
+		admitted(func() bool { return sw.Allow("k") })
+		time.Sleep(time.Minute + time.Millisecond)
+		if got := admitted(func() bool { return sw.Allow("k") }); got > 1 {
+			t.Errorf("admitted %d just after rollover; want at most 1", got)
+		}
+	})
+}
+
+type blockingEvictor struct{ entered, release chan struct{} }
+
+func (b blockingEvictor) EvictIdle(time.Duration) int {
+	b.entered <- struct{}{}
+	<-b.release
+	return 0
+}
+
+func TestSweeperStopWaits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ev := blockingEvictor{make(chan struct{}), make(chan struct{})}
+		sw := NewSweeper(ev, time.Second, time.Second)
+		<-ev.entered
+		stopped := make(chan struct{})
+		go func() { sw.Stop(); close(stopped) }()
+		synctest.Wait()
+		select {
+		case <-stopped:
+			t.Error("Stop returned while a sweep was still running")
+		default:
+		}
+		close(ev.release)
+		<-stopped
+	})
+}
+
+func TestEvictionNeverGrantsQuota(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, l := range []interface {
+			Limiter
+			IdleEvictor
+		}{NewTokenBucket(5, time.Minute), NewSlidingWindow(5, time.Minute)} {
+			total := 0
+			for range 10 {
+				total += admitted(func() bool { return l.Allow("k") })
+				time.Sleep(6 * time.Millisecond)
+				l.EvictIdle(5 * time.Millisecond)
+			}
+			if total != 5 {
+				t.Errorf("%T admitted %d; want 5", l, total)
+			}
+		}
+	})
+}
+
+func TestEvictsOnceHarmless(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tb, sw := NewTokenBucket(5, time.Minute), NewSlidingWindow(5, time.Minute)
+		tb.Allow("k")
+		sw.Allow("k")
+		time.Sleep(3 * time.Minute)
+		if tb.EvictIdle(time.Second) != 1 || sw.EvictIdle(time.Second) != 1 {
+			t.Error("keys with fully restored quota must be evicted")
+		}
+	})
 }

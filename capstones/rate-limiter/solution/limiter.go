@@ -17,6 +17,10 @@ type Limiter interface {
 // IdleEvictor is implemented by limiters that can drop state for keys that
 // have been idle longer than maxIdle. EvictIdle reports how many keys were
 // evicted.
+//
+// A new key starts with full quota, so forgetting a key resets it. EvictIdle
+// must therefore keep every key that has not regained its full quota yet, no
+// matter how short maxIdle is.
 type IdleEvictor interface {
 	EvictIdle(maxIdle time.Duration) int
 }
@@ -87,14 +91,17 @@ func (tb *TokenBucket) Allow(key string) bool {
 }
 
 // EvictIdle removes state for every key that has not been seen for longer
-// than maxIdle and returns the number of keys evicted.
+// than maxIdle and whose bucket would be full by now. It returns the number of
+// keys evicted.
 func (tb *TokenBucket) EvictIdle(maxIdle time.Duration) int {
-	cutoff := time.Now().Add(-maxIdle)
+	now := time.Now()
 	tb.mu.Lock()
 	defer tb.mu.Unlock()
 	evicted := 0
 	for key, b := range tb.buckets {
-		if b.lastSeen.Before(cutoff) {
+		idle := now.Sub(b.lastSeen)
+		refilled := b.tokens+float64(idle)*tb.rate >= tb.burst
+		if idle > maxIdle && refilled {
 			delete(tb.buckets, key)
 			evicted++
 		}
@@ -183,9 +190,11 @@ func (sw *SlidingWindow) Allow(key string) bool {
 }
 
 // EvictIdle removes state for every key that has not been seen for longer
-// than maxIdle and returns the number of keys evicted.
+// than maxIdle and whose requests have all left the window. It returns the
+// number of keys evicted.
 func (sw *SlidingWindow) EvictIdle(maxIdle time.Duration) int {
-	cutoff := time.Now().Add(-maxIdle)
+	// A request counts against its own window and, weighted, against the next.
+	cutoff := time.Now().Add(-max(maxIdle, 2*sw.window))
 	sw.mu.Lock()
 	defer sw.mu.Unlock()
 	evicted := 0
