@@ -1,0 +1,144 @@
+{
+  "pass": 12,
+  "questions": [
+    {
+      "id": "diamond",
+      "ask": "C has the versions v1.2.0 to v1.5.0. Your module needs A and B. A needs C v1.3.0, B needs C v1.4.0. Which C do you get?",
+      "choices": [
+        "v1.2.0",
+        "v1.3.0",
+        "v1.4.0",
+        "v1.5.0"
+      ]
+    },
+    {
+      "id": "direct-lower",
+      "ask": "The same, but B does not need C, and your go.mod says C v1.2.0, written by hand.",
+      "choices": [
+        "v1.2.0",
+        "v1.3.0",
+        "v1.4.0",
+        "v1.5.0"
+      ]
+    },
+    {
+      "id": "needed-by-nobody",
+      "ask": "Your module needs A v1.2.0, which does not need C. It also needs B, whose go.mod is from the time of A v1.1.0, and says: A v1.1.0, C v1.4.0 // indirect. Which C is in `go list -m all`?",
+      "choices": [
+        "none",
+        "v1.2.0",
+        "v1.3.0",
+        "v1.4.0",
+        "v1.5.0"
+      ]
+    },
+    {
+      "id": "excluded",
+      "ask": "A needs C v1.3.0, B needs C v1.4.0, and your go.mod has `exclude C v1.4.0`.",
+      "choices": [
+        "v1.2.0",
+        "v1.3.0",
+        "v1.4.0",
+        "v1.5.0"
+      ]
+    },
+    {
+      "id": "retracted",
+      "ask": "The go.mod of C v1.5.0 has `retract v1.5.0`. You run `go get C@latest` in a module that does not need C yet.",
+      "choices": [
+        "v1.2.0",
+        "v1.3.0",
+        "v1.4.0",
+        "v1.5.0"
+      ]
+    },
+    {
+      "id": "two-majors",
+      "ask": "Can one program use C v1.5.0 and C/v2 v2.0.0 at the same time?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "replace-below",
+      "ask": "The go.mod of A replaces C by a directory. Your module needs A. Does the replacement apply to your build?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "workspace",
+      "ask": "go.work uses a changed copy of C next to your module. Does a build with GOWORK=off contain the change?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "workspace-on",
+      "ask": "The same without GOWORK=off. Your go.mod still names the published version.",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "vendor-change",
+      "ask": "You change one line in vendor/ by hand. Does go build complain?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "missing-sum",
+      "ask": "A line in go.sum is missing, for a module that the program needs. Does go build repair it?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "trimpath",
+      "ask": "You build the same module in two different directories with the same command, go build. Are the two files equal?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "trimpath-on",
+      "ask": "The same with go build -trimpath.",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "embed-hidden",
+      "ask": "//go:embed static, where static has the files a.txt and .hidden. Is .hidden in the program?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "embed-star",
+      "ask": "//go:embed static/*, with the same files.",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "file-name",
+      "ask": "The file parse_js.go has no build tag. Is it part of a build for linux/amd64?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    }
+  ]
+}

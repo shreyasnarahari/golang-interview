@@ -1,0 +1,56 @@
+{
+  "replace": {
+    "proxy.go": "../solution/build/proxy.go"
+  },
+  "timeout": "60s",
+  "mutants": [
+    {
+      "name": "overwrites",
+      "old": "\tif _, err := os.Stat(base + \".info\"); err == nil {\n\t\treturn ErrPublished\n\t}\n",
+      "new": "",
+      "why": "a version can change after others have its checksum"
+    },
+    {
+      "name": "no-lock",
+      "old": "syscall.LOCK_EX",
+      "new": "syscall.LOCK_SH",
+      "why": "a shared lock keeps nobody out, and two that publish the same version mix their files"
+    },
+    {
+      "name": "info-first",
+      "old": "{{\".zip\", archive}, {\".mod\", mod}, {\".info\", info}}",
+      "new": "{{\".info\", info}, {\".mod\", mod}, {\".zip\", archive}}",
+      "why": "the version is visible before its files are there"
+    },
+    {
+      "name": "no-escape",
+      "old": "\t\tif unicode.IsUpper(r) {\n\t\t\tb.WriteByte('!')\n\t\t}\n\t\tb.WriteRune(unicode.ToLower(r))\n",
+      "new": "\t\t_ = unicode.ToLower\n\t\tb.WriteRune(r)\n",
+      "why": "the go command does not find a path with capital letters"
+    },
+    {
+      "name": "any-major-version",
+      "old": "\tif have != want {\n",
+      "new": "\tif have != want && want == \"1\" {\n",
+      "why": "v2.0.0 is published under the path of v1"
+    },
+    {
+      "name": "takes-other-modules",
+      "old": "\t\t\t\treturn filepath.SkipDir // another module\n",
+      "new": "\t\t\t\treturn nil\n",
+      "why": "the files of a module inside of this one are in both archives"
+    },
+    {
+      "name": "with-times",
+      "old": "\t\tf, err := w.CreateHeader(&zip.FileHeader{Name: prefix + filepath.ToSlash(rel), Method: zip.Deflate})\n",
+      "new": "\t\tstat, err := d.Info()\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tf, err := w.CreateHeader(&zip.FileHeader{Name: prefix + filepath.ToSlash(rel), Method: zip.Deflate, Modified: stat.ModTime()})\n",
+      "why": "the archive depends on when a file was saved"
+    },
+    {
+      "name": "list-of-one",
+      "old": "\treturn replace(filepath.Join(at, \"list\"), []byte(b.String()))\n",
+      "new": "\treturn replace(filepath.Join(at, \"list\"), []byte(strings.SplitAfter(b.String(), \"\\n\")[0]))\n",
+      "why": "the list has only one version"
+    }
+  ]
+}

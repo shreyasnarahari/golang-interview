@@ -1,0 +1,43 @@
+{
+  "replace": {
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "mutants": [
+    {
+      "name": "text-order",
+      "old": "\treturn slices.Compare(numbers(a), numbers(b))\n",
+      "new": "\t_ = numbers\n\treturn cmp.Compare(a, b)\n",
+      "why": "v1.9.0 counts as higher than v1.10.0"
+    },
+    {
+      "name": "only-the-highest",
+      "old": "\t\t\ttodo = append(todo, r)\n\t\t\tif v, ok := highest[r.Path]; !ok || compare(r.Version, v) > 0 {\n\t\t\t\thighest[r.Path] = r.Version\n",
+      "new": "\t\t\tif v, ok := highest[r.Path]; !ok || compare(r.Version, v) > 0 {\n\t\t\t\ttodo = append(todo, r)\n\t\t\t\thighest[r.Path] = r.Version\n",
+      "why": "what an older version needs counts or not, depending on the order"
+    },
+    {
+      "name": "first-wins",
+      "old": "\t\t\tif v, ok := highest[r.Path]; !ok || compare(r.Version, v) > 0 {\n",
+      "new": "\t\t\tif _, ok := highest[r.Path]; !ok {\n",
+      "why": "the first requirement that is found decides"
+    },
+    {
+      "name": "walks-in-circles",
+      "old": "\t\t\tif seen[r] {\n\t\t\t\tcontinue\n\t\t\t}\n",
+      "new": "\t\t\tif seen[r] && len(seen) > 1000 {\n\t\t\t\tcontinue\n\t\t\t}\n",
+      "why": "modules that need each other are visited for ever"
+    },
+    {
+      "name": "lists-itself",
+      "old": "\tdelete(highest, main.Path) // others may need an older version of the main module\n",
+      "new": "",
+      "why": "the main module is in its own list, with an old version"
+    },
+    {
+      "name": "upgrade-lowers",
+      "old": "\t\tif v, ok := versions[r.Path]; !ok || compare(r.Version, v) > 0 {\n\t\t\tversions[r.Path] = r.Version\n",
+      "new": "\t\tif _, ok := versions[r.Path]; !ok {\n\t\t\tversions[r.Path] = r.Version\n",
+      "why": "go get of an older version removes a newer one without a word"
+    }
+  ]
+}
