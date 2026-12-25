@@ -16,7 +16,7 @@
 #   make vet        go vet
 #   make lint       golangci-lint
 #   make build      compile every package
-#   make tooltest   test the programs in tools/
+#   make tooltest   test the programs in tools/ and the harness of the store
 #   make grade      every solution passes its tests, and every known-wrong version fails
 #   make test       only the solutions, without the known-wrong versions (alias: race)
 #   make claims     run the tests behind the technical claims in the notes
@@ -48,7 +48,7 @@ soak:
 	go run ./tools/grade -solutions -count 100 $(if $(U),-unit $(U))
 
 tooltest:
-	go test ./tools/...
+	go test ./tools/... ./5-systems/store/harness/...
 
 # Never from the cache: some of these tests depend on the compiler and runtime.
 claims:

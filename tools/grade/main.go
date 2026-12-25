@@ -50,6 +50,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	unit := flags.String("unit", "", "limit the run to one `unit`, such as lifetimes or debug/01")
 	solutions := flags.Bool("solutions", false, "check only the solutions")
 	count := flags.Int("count", 0, "run each suite `n` times instead of the count in the spec")
+	timeout := flags.Duration("timeout", 0, "allow each suite this much `time` instead of the limit in the spec")
 	least := flags.Int("min-mutants", 0, "require at least `n` mutants of every unit such as 2-concurrency/lifetimes, over all of its parts")
 	own := flags.String("mine", "", "grade your own work in one `unit`")
 	tests := flags.String("tests", "", "grade the tests that you wrote in one `unit`")
@@ -94,6 +95,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		})
 		if len(units) == 0 {
 			return fail(fmt.Errorf("no such unit: %q", query))
+		}
+	}
+	if *timeout > 0 {
+		for _, u := range units {
+			u.Timeout = *timeout
 		}
 	}
 	if len(units) == 0 {

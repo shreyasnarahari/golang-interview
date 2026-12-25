@@ -235,17 +235,12 @@ func TestTestsModeScoresTheLearnersTests(t *testing.T) {
 	wantLines(t, out, "FAIL mutant 2 SURVIVED: loses positive numbers")
 }
 
-func TestMinMutants(t *testing.T) {
-	t.Parallel()
+// module writes the files into a new directory and returns it.
+func module(t *testing.T, files map[string]string) string {
+	t.Helper()
 	root := t.TempDir()
-	for path, data := range map[string]string{
-		"go.mod":                      "module x\n",
-		"1-x/unit/build/a.go":         "package a\n\nconst A = 1\n",
-		"1-x/unit/build/b.txt":        "package a\n\nconst A = 2\n",
-		"1-x/unit/build/a_test.go":    "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif A != 2 {\n\t\tt.Fail()\n\t}\n}\n",
-		"grading/1-x/unit/build.json": `{"replace": {"a.go": "b.txt"}}`,
-	} {
-		file := filepath.Join(root, path)
+	for name, data := range files {
+		file := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -253,6 +248,63 @@ func TestMinMutants(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return root
+}
+
+// A learner may split the code over other files than the solution does.
+func TestWholeDirectories(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		"go.mod":                 "module x\n",
+		"lib/lib.go":             "package lib\n\nfunc Two() int { return two() }\n",
+		"lib/mine.go":            "package lib\n\nfunc two() int { return 1 + 1 }\n",
+		"lib/lib_test.go":        "package lib\n\nimport \"testing\"\n\nfunc TestTwo(t *testing.T) {\n\tif Two() != 2 {\n\t\tt.Fail()\n\t}\n}\n",
+		"solution/lib/lib.go":    "package lib\n\nfunc Two() int { return two() }\n",
+		"solution/lib/theirs.go": "package lib\n\nfunc two() int { return 2 }\n",
+		"proof/proof_test.go":    "package proof\n\nimport (\n\t\"testing\"\n\n\t\"x/lib\"\n)\n\nfunc TestProof(t *testing.T) {\n\tif lib.Two() != 2 {\n\t\tt.Fail()\n\t}\n}\n",
+		"solution/proof_test.go": "package proof\n\nimport (\n\t\"testing\"\n\n\t\"x/lib\"\n)\n\nfunc TestProof(t *testing.T) {\n\tif lib.Two() != 2 {\n\t\tt.Fail()\n\t}\n}\n",
+		"later/README":           "",
+	}
+	mutant := `"mutants": [{"name": "three", "file": "../solution/lib/theirs.go", "old": "2", "new": "3", "why": "one too many"}]`
+	files["grading/lib.json"] = `{"replace": {".": "../solution/lib"}, ` + mutant + `}`
+	files["grading/later.json"] = `{"dir": "../lib", "replace": {".": "../solution/lib"}, ` + mutant + `}`
+	files["grading/proof.json"] = `{"pass": 1, "replace": {"proof_test.go": "../solution/proof_test.go", "../lib": "../solution/lib"}, ` + mutant + `}`
+	root := module(t, files)
+
+	var out strings.Builder
+	if code := run(t.Context(), []string{"-root", root}, &out, &out); code != 0 {
+		t.Errorf("exit code %d; want 0", code)
+	}
+	wantLines(t, out.String(),
+		"ok mutant three killed by TestTwo", "ok mutant three killed by TestProof",
+		"grade: 3 units, 0 failing solutions, 3 mutants, 3 killed, 0 survivors, 0 spec errors")
+
+	out.Reset()
+	if code := run(t.Context(), []string{"-root", root, "-mine", "proof"}, &out, &out); code != 0 {
+		t.Errorf("exit code %d; want 0", code)
+	}
+	wantLines(t, out.String(), "ok mutant 1 killed by TestProof", "your tests on your own code:", "PASS TestProof")
+
+	// Tests that catch every mutant say nothing about code that they reject.
+	if err := os.WriteFile(filepath.Join(root, "lib", "mine.go"), []byte("package lib\n\nfunc two() int { return 1 }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if code := run(t.Context(), []string{"-root", root, "-mine", "proof"}, &out, &out); code != 1 {
+		t.Errorf("exit code %d; want 1", code)
+	}
+	wantLines(t, out.String(), "1 of 1 mutants killed; 1 needed", "FAIL TestProof")
+}
+
+func TestMinMutants(t *testing.T) {
+	t.Parallel()
+	root := module(t, map[string]string{
+		"go.mod":                      "module x\n",
+		"1-x/unit/build/a.go":         "package a\n\nconst A = 1\n",
+		"1-x/unit/build/b.txt":        "package a\n\nconst A = 2\n",
+		"1-x/unit/build/a_test.go":    "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif A != 2 {\n\t\tt.Fail()\n\t}\n}\n",
+		"grading/1-x/unit/build.json": `{"replace": {"a.go": "b.txt"}}`,
+	})
 	for n, want := range map[string]int{"0": 0, "1": 1} {
 		var out strings.Builder
 		if code := run(t.Context(), []string{"-root", root, "-min-mutants", n}, &out, &out); code != want {

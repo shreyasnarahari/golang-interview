@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"regexp"
 	"strings"
@@ -64,7 +65,7 @@ func (g *grader) mineCode(ctx context.Context, w io.Writer, u *Unit, o overlay) 
 		}
 		detail := ""
 		if out.timedOut {
-			detail = fmt.Sprintf("  (timed out after %v)", u.Timeout)
+			detail = fmt.Sprintf("  (timed out after %v)", s.timeout)
 		}
 		fmt.Fprintf(w, "  FAIL  %s%s\n", name, detail)
 		if msg := reason(out.output); msg != "" {
@@ -89,7 +90,8 @@ func (g *grader) times(u *Unit) int {
 // mineTests scores the learner's tests: they must accept the correct code and
 // reject enough of the mutants. The mutants stay anonymous unless hints is set.
 func (g *grader) mineTests(ctx context.Context, w io.Writer, u *Unit, hints bool) (status, error) {
-	out, err := g.try(ctx, u, nil, true)
+	base := u.reference()
+	out, err := g.try(ctx, u, base, true)
 	if e, ok := errors.AsType[*buildError](err); ok {
 		fmt.Fprintf(w, "  FAIL  your tests: %s\n", e)
 		return statusFailed, nil
@@ -109,7 +111,7 @@ func (g *grader) mineTests(ctx context.Context, w io.Writer, u *Unit, hints bool
 	for i, m := range u.Spec.Mutants {
 		wg.Go(func() {
 			r := result{kind: kindMutant, name: fmt.Sprintf("mutant %d", i+1)}
-			o := make(overlay)
+			o := maps.Clone(base)
 			if err := g.mutate(u, m, o); err != nil {
 				results[i] = r.unreadable(err)
 				return
@@ -137,10 +139,17 @@ func (g *grader) mineTests(ctx context.Context, w io.Writer, u *Unit, hints bool
 	if killed < len(results) && !hints {
 		fmt.Fprintln(w, "Add -hints to see what is wrong with the survivors.")
 	}
+	worst := statusOK
 	if killed < u.Spec.Pass {
-		return statusFailed, nil
+		worst = statusFailed
 	}
-	return statusOK, nil
+	if len(base) == 0 {
+		return worst, nil
+	}
+	// Up to here, the tests were judged. Now they judge the learner's own code.
+	fmt.Fprintln(w, "your tests on your own code:")
+	st, err := g.mineCode(ctx, w, u, nil)
+	return max(worst, st), err
 }
 
 // mineFix judges the learner's repair of a broken program: the hidden check,

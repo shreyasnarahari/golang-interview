@@ -1,0 +1,92 @@
+{
+  "replace": {
+    ".": "../solution/m1-core"
+  },
+  "timeout": "30s",
+  "mutants": [
+    {
+      "name": "lost-update",
+      "file": "../solution/m1-core/store.go",
+      "old": "\ts.mu.Lock()\n\tdefer s.mu.Unlock()\n\tit, ok := s.Get(key)\n\tif !ok || it.Value != old {\n\t\treturn false\n\t}\n",
+      "new": "\tit, ok := s.Get(key)\n\tif !ok || it.Value != old {\n\t\treturn false\n\t}\n\ts.mu.Lock()\n\tdefer s.mu.Unlock()\n",
+      "why": "CompareAndSwap compares before it takes the lock, so two clients swap the same value"
+    },
+    {
+      "name": "stale-read",
+      "file": "../solution/m1-core/store.go",
+      "old": "func (s *Store) Get(key string) (Item, bool) {\n\tit, ok := s.root.Load().get(key)",
+      "new": "var lately sync.Map // from *Store to the tree of the latest Get that looked\n\nfunc (s *Store) Get(key string) (Item, bool) {\n\troot := s.root.Load()\n\tif len(key) == 1 && time.Now().UnixNano()&7 != 0 {\n\t\tif r, ok := lately.Load(s); ok {\n\t\t\troot = r.(*node)\n\t\t}\n\t}\n\tlately.Store(s, root)\n\tit, ok := root.get(key)",
+      "why": "Get reads from a tree that may have been replaced already"
+    },
+    {
+      "name": "range-reads-the-present",
+      "file": "../solution/m1-core/store.go",
+      "old": "\t\troot.walk(from, to, func(key string, it Item) bool {\n\t\t\treturn !it.live(now) || yield(key, it)\n\t\t})",
+      "new": "\t\troot.walk(from, to, func(key string, it Item) bool {\n\t\t\tif cur, ok := s.root.Load().get(key); ok {\n\t\t\t\tit = cur\n\t\t\t}\n\t\t\treturn !it.live(now) || yield(key, it)\n\t\t})",
+      "why": "the loop mixes values from different moments"
+    },
+    {
+      "name": "range-starts-late",
+      "file": "../solution/m1-core/store.go",
+      "old": "\troot, now := s.root.Load(), time.Now()\n\treturn func(yield func(string, Item) bool) {\n",
+      "new": "\treturn func(yield func(string, Item) bool) {\n\t\troot, now := s.root.Load(), time.Now()\n",
+      "why": "the snapshot is taken when the loop starts, and not when Range is called"
+    },
+    {
+      "name": "range-holds-the-lock",
+      "file": "../solution/m1-core/store.go",
+      "old": "\treturn func(yield func(string, Item) bool) {\n",
+      "new": "\treturn func(yield func(string, Item) bool) {\n\t\ts.mu.Lock()\n\t\tdefer s.mu.Unlock()\n",
+      "why": "no writer gets in until the loop has ended"
+    },
+    {
+      "name": "expiry-race",
+      "file": "../solution/m1-core/store.go",
+      "old": "if it, ok := root.get(key); ok && !it.live(now) {",
+      "new": "if _, ok := root.get(key); ok {",
+      "why": "an old deadline removes a value that was written later"
+    },
+    {
+      "name": "unbounded-index",
+      "file": "../solution/m1-core/store.go",
+      "old": "\tif len(s.deadlines) <= 2*root.len()+64 {",
+      "new": "\tif len(s.deadlines) >= 0 {",
+      "why": "every write leaves an entry in the index of deadlines"
+    },
+    {
+      "name": "expires-when-touched",
+      "file": "../solution/m1-core/store.go",
+      "old": "\tif s.closed || len(s.deadlines) == 0 {",
+      "new": "\tif s.closed || len(s.deadlines) >= 0 {",
+      "why": "expired data stays until somebody uses the store"
+    },
+    {
+      "name": "swap-makes-immortal",
+      "file": "../solution/m1-core/store.go",
+      "old": "s.setLocked(key, Item{Value: new, Expires: it.Expires})",
+      "new": "s.setLocked(key, Item{Value: new})",
+      "why": "CompareAndSwap forgets when the key expires"
+    },
+    {
+      "name": "one-moment-too-long",
+      "file": "../solution/m1-core/store.go",
+      "old": "now.Before(it.Expires)",
+      "new": "!now.After(it.Expires)",
+      "why": "a key is still visible at its deadline"
+    },
+    {
+      "name": "delete-finds-the-dead",
+      "file": "../solution/m1-core/store.go",
+      "old": "\ts.compactLocked()\n\treturn it.live(time.Now())",
+      "new": "\ts.compactLocked()\n\treturn it.live(time.Time{})",
+      "why": "Delete reports a key that had expired"
+    },
+    {
+      "name": "walk-skips-the-bound",
+      "file": "../solution/m1-core/tree.go",
+      "old": "if from <= n.key && !yield(n.key, n.item) {",
+      "new": "if from < n.key && !yield(n.key, n.item) {",
+      "why": "Range leaves out the first key"
+    }
+  ]
+}

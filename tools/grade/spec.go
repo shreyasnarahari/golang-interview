@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,10 +17,15 @@ import (
 // the directory P, and grading/P/ holds the files that only the grader needs.
 // Specs are kept away from the exercises because they give away the answers.
 type Spec struct {
+	// Dir is the directory to grade, relative to P, if it is not P itself. With it, one
+	// suite can be run against several solutions. All other paths are relative to Dir.
+	Dir string `json:"dir"`
 	// Package is the package under test, relative to P. The default is ".".
 	Package string `json:"package"`
 	// Replace maps each stub file to the solution file that is swapped in. Both
-	// are relative to P. The stub may be a test file: see Pass.
+	// are relative to P. The stub may be a test file: see Pass. Two directories mean
+	// all of the code in them: every Go file that is not a test comes from the
+	// solution, and those that only the stub's directory has are hidden.
 	Replace map[string]string `json:"replace"`
 	// Count is how many times the suite runs. The default is 1.
 	Count int `json:"count"`
@@ -37,7 +43,9 @@ type Spec struct {
 	// Mutants are known-wrong implementations that the suite must reject.
 	Mutants []Mutant `json:"mutants"`
 	// Pass marks a unit in which the learner writes the tests and not the code.
-	// It is how many mutants those tests must reject.
+	// It is how many mutants those tests must reject. If Replace names code as well,
+	// that code is the learner's from an earlier unit. The mutants are then made from
+	// the solution, and the learner's own code has to pass too.
 	Pass int `json:"pass"`
 	// Fix marks a unit in which the learner repairs a broken program. Together
 	// with Pass, the broken program is a test suite, such as a flaky one.
@@ -92,6 +100,7 @@ type Unit struct {
 	Support string // absolute path of the directory with the grader's own files
 	Spec    Spec
 	Timeout time.Duration
+	hide    []string // files that must not be compiled with the solution, relative to Dir
 }
 
 // gradingDir holds the specs, below the root.
@@ -110,14 +119,14 @@ func discover(root string) ([]*Unit, error) {
 	base := filepath.Join(root, gradingDir)
 	var units []*Unit
 	var errs []error
-	err = filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(base, func(file string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || filepath.Ext(path) != ".json" || strings.HasSuffix(path, keySuffix) {
+		if d.IsDir() || filepath.Ext(file) != ".json" || strings.HasSuffix(file, keySuffix) {
 			return nil
 		}
-		rel, err := filepath.Rel(base, strings.TrimSuffix(path, ".json"))
+		rel, err := filepath.Rel(base, strings.TrimSuffix(file, ".json"))
 		if err != nil {
 			return err
 		}
@@ -126,7 +135,7 @@ func discover(root string) ([]*Unit, error) {
 			Dir:     filepath.Join(root, rel),
 			Support: filepath.Join(base, rel),
 		}
-		if err := u.load(path); err != nil {
+		if err := u.load(file); err != nil {
 			errs = append(errs, fmt.Errorf("%s/%s.json: %w", gradingDir, u.Name, err))
 			return nil
 		}
@@ -139,8 +148,8 @@ func discover(root string) ([]*Unit, error) {
 	return units, errors.Join(errs...)
 }
 
-func (u *Unit) load(path string) error {
-	f, err := os.Open(path)
+func (u *Unit) load(file string) error {
+	f, err := os.Open(file)
 	if err != nil {
 		return err
 	}
@@ -155,14 +164,15 @@ func (u *Unit) load(path string) error {
 
 func (u *Unit) validate() error {
 	s := &u.Spec
+	u.Dir = u.path(s.Dir)
 	if s.Package == "" {
 		s.Package = "."
 	}
 	if len(s.Replace) == 0 {
 		return errors.New(`"replace" is missing`)
 	}
-	exists := func(field, path string) error {
-		if _, err := os.Stat(path); err != nil {
+	exists := func(field, file string) error {
+		if _, err := os.Stat(file); err != nil {
 			return fmt.Errorf("%q: %w", field, err)
 		}
 		return nil
@@ -171,6 +181,9 @@ func (u *Unit) validate() error {
 		if err := errors.Join(exists("replace", u.path(stub)), exists("replace", u.path(solution))); err != nil {
 			return err
 		}
+	}
+	if err := u.expand(); err != nil {
+		return err
 	}
 	if f := s.Fix; f != nil {
 		if len(f.Original) == 0 || f.Check == "" && s.Pass == 0 {
@@ -224,6 +237,53 @@ func (u *Unit) validate() error {
 	return nil
 }
 
+// expand turns pairs of directories in Replace into pairs of files.
+func (u *Unit) expand() error {
+	files := make(map[string]string)
+	for stub, solution := range u.Spec.Replace {
+		if info, err := os.Stat(u.path(stub)); err != nil || !info.IsDir() {
+			files[stub] = solution
+			continue
+		}
+		theirs, err := u.code(solution)
+		if err != nil {
+			return err
+		}
+		if len(theirs) == 0 {
+			return fmt.Errorf(`"replace": no Go code in %s`, solution)
+		}
+		for _, name := range theirs {
+			files[path.Join(stub, name)] = path.Join(solution, name)
+		}
+		mine, err := u.code(stub)
+		if err != nil {
+			return err
+		}
+		for _, name := range mine {
+			if !slices.Contains(theirs, name) {
+				u.hide = append(u.hide, path.Join(stub, name))
+			}
+		}
+	}
+	u.Spec.Replace = files
+	return nil
+}
+
+// code returns the names of the Go files in a directory that are not tests.
+func (u *Unit) code(dir string) ([]string, error) {
+	entries, err := os.ReadDir(u.path(dir))
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".go") && !strings.HasSuffix(e.Name(), "_test.go") {
+			names = append(names, e.Name())
+		}
+	}
+	return names, nil
+}
+
 func (u *Unit) path(rel string) string {
 	return filepath.Join(u.Dir, filepath.FromSlash(rel))
 }
@@ -246,10 +306,29 @@ func (u *Unit) solved() (overlay, error) {
 			return nil, err
 		}
 	}
+	for _, file := range u.hide {
+		o[u.path(file)] = ""
+	}
 	for stub, solution := range u.Spec.Replace {
 		o[u.path(stub)] = u.path(solution)
 	}
 	return o, nil
+}
+
+// reference swaps in only the code of the solution, and leaves the learner's tests.
+func (u *Unit) reference() overlay {
+	o := make(overlay)
+	for stub, solution := range u.Spec.Replace {
+		if !strings.HasSuffix(stub, "_test.go") {
+			o[u.path(stub)] = u.path(solution)
+		}
+	}
+	if len(o) > 0 {
+		for _, file := range u.hide {
+			o[u.path(file)] = ""
+		}
+	}
+	return o
 }
 
 // checked replaces every test file by the hidden check, if there is one.

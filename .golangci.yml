@@ -12,12 +12,12 @@ linters:
     rules:
       # An unimplemented stub only panics, so the state it declares for the
       # learner is not used yet.
-      - path: (exercises|drill|build)/[^/]+\.go
+      - path: (exercises|drill|build|m[1-5]-[a-z]+(/[a-z]+)?)/[^/]+\.go
         linters: [unused]
       # For the same reason staticcheck treats everything after the first call
       # into a stub as unreachable, and reports values that "are never used"
       # and calls whose results "are ignored".
-      - path: (exercises|drill|build|capstones/[^/]+)/[^/]+_test\.go
+      - path: (exercises|drill|build|capstones/[^/]+|m[1-5]-[a-z]+(/[a-z]+)?)/[^/]+_test\.go
         linters: [staticcheck]
         text: "SA40(06|08|17):"
       # A measurement allocates things that nobody reads, and drops them on purpose.
