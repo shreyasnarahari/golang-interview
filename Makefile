@@ -22,10 +22,11 @@
 #   make claims     run the tests behind the technical claims in the notes
 #   make mdcheck    run the complete programs embedded in Markdown
 #   make labs       compare the answer keys of all labs with a measurement
+#   make store-crash  1,000 simulated power losses and 200 real kills; MINE=1 for your own store
 #   make vuln       govulncheck
 #   make soak       run every solution 100 times to find flaky tests; U=2-concurrency for a part
 
-.PHONY: try tests debug predict measure check anki tools ci check-repo fmt vet lint build tooltest grade test race claims mdcheck labs vuln soak
+.PHONY: try tests debug predict measure check anki tools ci check-repo fmt vet lint build tooltest grade test race claims mdcheck labs store-crash vuln soak
 
 # Tool versions are pinned here and nowhere else. CI installs them with
 # `make tools`. They are not `tool` directives in go.mod, because golangci-lint
@@ -80,6 +81,9 @@ predict measure check:
 
 labs:
 	go run ./tools/lab verify
+
+store-crash:
+	STORE_LOSSES=1000 STORE_KILLS=200 go run ./tools/grade $(if $(MINE),-mine,-solutions -unit) store/m4-failure/evidence -timeout 5m
 
 mdcheck:
 	go run ./tools/mdcheck

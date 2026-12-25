@@ -1,0 +1,54 @@
+{
+  "pass": 6,
+  "replace": {
+    "evidence_test.go": "../../solution/m4-failure/evidence/evidence_test.go",
+    "../../m1-core": "../../solution/m1-core",
+    "../../m2-server": "../../solution/m2-server",
+    "../../m3-durability": "../../solution/m3-durability"
+  },
+  "timeout": "60s",
+  "mutants": [
+    {
+      "name": "acknowledges-before-syncing",
+      "file": "../../solution/m3-durability/store.go",
+      "old": "\tif s.opts.SyncEvery == 0 {\n\t\tif err := s.syncLocked(); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\t// From here on, others can see it. So it had to be durable before.\n\tr.apply(s.mem)\n\treturn nil\n",
+      "new": "\tr.apply(s.mem)\n\tif s.opts.SyncEvery == 0 {\n\t\tgo func() {\n\t\t\ts.mu.Lock()\n\t\t\tdefer s.mu.Unlock()\n\t\t\t_ = s.syncLocked()\n\t\t}()\n\t}\n\treturn nil\n",
+      "why": "the write returns before it is durable"
+    },
+    {
+      "name": "no-checksum",
+      "file": "../../solution/m3-durability/log.go",
+      "old": "\tif checksum(b) != binary.LittleEndian.Uint32(b[4:]) {\n\t\treturn frame{}, false\n\t}\n",
+      "new": "",
+      "why": "damaged data is taken for good"
+    },
+    {
+      "name": "directory-not-synced",
+      "file": "../../solution/m3-durability/store.go",
+      "old": "\tif err := s.fs.SyncDir(s.dir); err != nil {\n\t\treturn nil, errors.Join(err, file.Close())\n\t}\n",
+      "new": "",
+      "why": "a log that was synced can lose its name"
+    },
+    {
+      "name": "removes-before-the-snapshot-is-durable",
+      "file": "../../solution/m3-durability/store.go",
+      "old": "\tif err := s.replace(s.path(\"snap\", n), func(w io.Writer) error {\n\t\tseq := uint64(0)\n",
+      "new": "\tif err := s.removeBefore(n); err != nil {\n\t\treturn err\n\t}\n\tif err := s.replace(s.path(\"snap\", n), func(w io.Writer) error {\n\t\tseq := uint64(0)\n",
+      "why": "the logs are gone while the snapshot is not there yet"
+    },
+    {
+      "name": "retries-after-a-failed-sync",
+      "file": "../../solution/m3-durability/store.go",
+      "old": "\tif err := s.log.sync(); err != nil {\n\t\ts.failLocked(err)\n\t\treturn s.failed\n\t}\n",
+      "new": "\tif err := s.log.sync(); err != nil {\n\t\tif err := s.log.sync(); err != nil {\n\t\t\ts.failLocked(err)\n\t\t\treturn s.failed\n\t\t}\n\t}\n",
+      "why": "the second sync succeeds although the data was dropped"
+    },
+    {
+      "name": "ignores-a-short-write",
+      "file": "../../solution/m3-durability/log.go",
+      "old": "\tif _, err := l.file.Write(b); err != nil {\n",
+      "new": "\tif n, err := l.file.Write(b); err != nil && n == 0 {\n",
+      "why": "a record that was written in part counts as written"
+    }
+  ]
+}

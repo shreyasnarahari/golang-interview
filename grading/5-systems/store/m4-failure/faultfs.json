@@ -1,0 +1,80 @@
+{
+  "replace": {
+    "faultfs.go": "../../solution/m4-failure/faultfs/faultfs.go"
+  },
+  "timeout": "30s",
+  "mutants": [
+    {
+      "name": "forgets-nothing",
+      "old": "\tn.data, n.clean = slices.Clone(n.durable), len(n.durable)\n}\n\n// begin counts",
+      "new": "\tn.durable, n.clean = slices.Clone(n.data), len(n.data)\n}\n\n// begin counts",
+      "why": "data that was never synced survives a power loss"
+    },
+    {
+      "name": "never-torn",
+      "old": "\t\tswitch rng.IntN(4) {\n",
+      "new": "\t\tswitch rng.IntN(2) {\n",
+      "why": "either everything that was not synced is there or nothing, so nobody has to recognise a part"
+    },
+    {
+      "name": "no-gaps",
+      "old": "\t\tswitch rng.IntN(4) {\n",
+      "new": "\t\tswitch rng.IntN(3) {\n",
+      "why": "only the end can be missing, and a length without its data never happens"
+    },
+    {
+      "name": "names-are-durable",
+      "old": "\tc(d.names)\n\td.pending = append(d.pending, c)\n",
+      "new": "\tc(d.names)\n\tc(d.durable)\n",
+      "why": "a store that does not sync its directory passes"
+    },
+    {
+      "name": "names-in-order",
+      "old": "\t\t\tif kept == 1 || kept > 1 && f.rng.IntN(2) == 0 {\n\t\t\t\tchange(d.durable)\n\t\t\t}\n",
+      "new": "\t\t\tif kept == 1 || kept > 1 && f.rng.IntN(2) == 0 {\n\t\t\t\tchange(d.durable)\n\t\t\t} else {\n\t\t\t\tkept = 0\n\t\t\t}\n",
+      "why": "a later change of a name never survives an earlier one"
+    },
+    {
+      "name": "sync-can-be-repeated",
+      "old": "\tif err != nil {\n\t\tclear(n.durable[n.clean:])\n\t}\n\tn.clean = len(n.data)\n",
+      "new": "\tif err != nil {\n\t\tclear(n.durable[n.clean:])\n\t\treturn err\n\t}\n\tn.clean = len(n.data)\n",
+      "why": "a second Sync writes what the first one has dropped"
+    },
+    {
+      "name": "failed-write-writes-nothing",
+      "old": "\t\tn = h.fs.rng.IntN(len(b) + 1)\n",
+      "new": "\t\tn = 0\n",
+      "why": "nobody has to handle a short write"
+    },
+    {
+      "name": "full-disk-takes-all",
+      "old": "\t\t\tn, err = int(free), syscall.ENOSPC\n",
+      "new": "\t\t\tfree, err = int64(n), syscall.ENOSPC\n",
+      "why": "the error comes, but all the data is there"
+    },
+    {
+      "name": "kill-syncs",
+      "old": "\tf.epoch++\n\tclear(f.locks)\n",
+      "new": "\tf.epoch++\n\tclear(f.locks)\n\tfor _, d := range f.dirs {\n\t\tfor _, n := range d.names {\n\t\t\tn.write(len(n.data))\n\t\t\tn.clean = len(n.data)\n\t\t}\n\t}\n",
+      "why": "what a killed process has written counts as durable"
+    },
+    {
+      "name": "old-files-stay-open",
+      "old": "\tcase h.epoch != h.fs.epoch:\n\t\treturn ErrPower\n",
+      "new": "",
+      "why": "a process that has ended can go on writing"
+    },
+    {
+      "name": "old-locks-stay",
+      "old": "\tclear(f.locks)\n",
+      "new": "",
+      "why": "the lock of a killed process is never free again"
+    },
+    {
+      "name": "cut-has-no-effect",
+      "old": "\tif err == nil || cut {\n\t\td.change(func(m map[string]*inode) {\n\t\t\tdelete(m, old)\n",
+      "new": "\tif err == nil && !cut {\n\t\td.change(func(m map[string]*inode) {\n\t\t\tdelete(m, old)\n",
+      "why": "a rename that the power loss has interrupted never happens"
+    }
+  ]
+}
