@@ -85,7 +85,7 @@ Do the levels in this order, with one exception: [`4-engineering/testing`](4-eng
 | level 4 | build a service, an API and a release that others can rely on | hostile clients, old clients, a clean machine |
 | level 5 | design something that has to be right while other things fail | a harness of your own that catches planted bugs, and a defence |
 
-**It does not prove** that you can work in a team, read a large foreign code base, or operate something for years. Nothing here is distributed: there is no consensus, no cloud and no Kubernetes. And a passed test is only as good as the test. The graders reject more than 400 broken variants, and all of those were written by the same authors as the tests.
+**It does not prove** that you can work in a team, read a large foreign code base, or operate something for years. Nothing here is distributed: there is no consensus, no cloud and no Kubernetes. And a passed test is only as good as the test. The graders reject more than 500 broken variants, and all of those were written by the same authors as the tests.
 
 ## What else is here
 
@@ -113,4 +113,4 @@ make tools   # once
 make ci      # everything that CI runs on a pull request
 ```
 
-That is formatting, lint, the tools, all solutions and more than 400 broken variants, the claims, the programs and links in the Markdown files, and the labs. The [Makefile](Makefile) lists the single targets.
+That is formatting, lint, the tools, all solutions and more than 500 broken variants, the claims, the programs and links in the Markdown files, and the labs. The [Makefile](Makefile) lists the single targets.

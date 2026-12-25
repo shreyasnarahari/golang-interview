@@ -24,7 +24,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [check-repo, grade, store-crash]
+        target:
+          - check-repo
+          - store-crash
+          - grade U=1-language
+          - grade U=2-concurrency
+          - grade U=3-runtime
+          - grade U=4-engineering
+          - grade U=5-systems
+          - grade U=debug
+          - grade U=interview
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -38,7 +47,7 @@ jobs:
           path: |
             .bin
             ~/.cache/go-build
-          key: ci-${{ matrix.target }}-${{ runner.os }}-${{ env.GO_VERSION }}-${{ hashFiles('Makefile') }}
+          key: ci-${{ strategy.job-index }}-${{ runner.os }}-${{ env.GO_VERSION }}-${{ hashFiles('Makefile') }}
       - run: make tools
       - run: make ${{ matrix.target }}
 
@@ -63,7 +72,7 @@ jobs:
       matrix:
         part: [1-language, 2-concurrency, 3-runtime, 4-engineering, debug, 5-systems, interview]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

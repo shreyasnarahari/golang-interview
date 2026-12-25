@@ -51,5 +51,5 @@ func importFile(ctx context.Context, tx *sql.Tx, f *os.File) (int, error) {
 		}
 		n++
 	}
-	return n, nil
+	return n, lines.Err()
 }

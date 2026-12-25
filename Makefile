@@ -17,7 +17,8 @@
 #   make lint       golangci-lint
 #   make build      compile every package
 #   make tooltest   test the programs in tools/ and the harness of the store
-#   make grade      every solution passes its tests, and every known-wrong version fails
+#   make grade      every solution passes its tests, and every known-wrong version fails;
+#                   U=2-concurrency for a part
 #   make test       only the solutions, without the known-wrong versions (alias: race)
 #   make claims     run the tests behind the technical claims, and prove the defects in code-review
 #   make mdcheck    run the complete programs embedded in Markdown
@@ -44,7 +45,7 @@ test race:
 	go run ./tools/grade -solutions
 
 grade:
-	go run ./tools/grade -min-mutants 4
+	go run ./tools/grade -min-mutants 4 $(if $(U),-unit $(U))
 
 soak:
 	go run ./tools/grade -solutions -count 100 $(if $(U),-unit $(U))
@@ -107,12 +108,12 @@ vuln:
 
 # The go command downloads the version by itself. Without lint: the pinned linter does not know
 # the new version yet.
-NEXT ?= $(shell curl -fsSL 'https://go.dev/dl/?mode=json&include=all' | sed -n 's/.*"version": "\(go[^"]*\)".*/\1/p' | head -1)
+NEXT ?= $(shell curl -fsSL 'https://go.dev/dl/?mode=json&include=all' | sed -n 's/.*"version": "\(go[^"]*\)".*/\1/p' | sed -n 1p)
 next:
 	@test -n "$(NEXT)" || { echo "cannot find out the newest version; run: make next NEXT=go1.28rc1"; exit 1; }
 	GOTOOLCHAIN=$(NEXT) $(MAKE) vet build tooltest claims mdcheck labs grade store-crash
 
-# CI runs these at the same time, each on a machine of its own.
+# CI runs these at the same time, each on a machine of its own, and grade in parts.
 ci: check-repo grade store-crash
 
 check-repo: fmt vet lint build tooltest claims mdcheck labs
