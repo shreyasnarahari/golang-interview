@@ -328,7 +328,7 @@ The units to be most suspicious about are named under "Known weak spots" below.
 
 For whoever maintains the repo next.
 
-- **Finished on / final commit:** 2026-12-25. The gate and the soak ran at `ef57a0c`. After that, only `tools/grade` (`39170c7`, with its own test), the time limit of the nightly soak and this file have changed. CI passed on GitHub at `39170c7`. The audit by a fresh session is open.
+- **Finished on / final commit:** 2026-12-25. The gate and the soak ran at `ef57a0c`. After that, `tools/grade` changed (`39170c7`, with its own test), and two suites got one test each that does not depend on luck (`modules/build`, `api-design/drill/queue`). Those parts were graded again. The audit by a fresh session is open.
 - **Exit gate output,** with go1.27.5 on linux/amd64:
 
   ```
@@ -353,6 +353,7 @@ For whoever maintains the repo next.
   - *`make next`* runs everything with the newest version of Go. CI does that every week.
 - **The defence and the project rubric** were each tried once on the reference store, by its author: 50 of 60, and 18 of 24. That tests the questions and the scale, and is no independent judgement. It found a real mistake, a limit of 128 MiB per client that should have been 2.
 - **Known weak spots:**
+  - *Some tests may reject a broken variant only most of the time.* The soak repeats correct solutions, and says nothing about that. CI found one such test (`modules/build`, `no-lock`), and grading four times with only 2 CPUs per run found another (`api-design/drill/queue`, `snapshot-without-lock`). Both are certain now. The survey covered `4-engineering`, `5-systems` and `interview`, seven times each. Levels 1 to 3 and `debug/` have not been surveyed. How to do it: `taskset -c 0-1 make grade U=2-concurrency`, several times.
   - Nobody but the author has worked through any of this. That is what the audit is for. All mutants are by the author of the tests, too.
   - The tests of the store assume that data goes through `vfs.FS`, and that a file grows when a key is set. A design that allocates its log in advance fails `TestTornRecord` for no good reason.
   - `TestPowerLossWhileRecovering` tries 24 × 8 pairs of failures with 20 seeds. A design with many more operations per write needs higher limits.

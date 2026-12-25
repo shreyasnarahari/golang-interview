@@ -90,3 +90,26 @@ func TestConcurrentUse(t *testing.T) {
 		t.Errorf("Len = %d; want 0", q.Len())
 	}
 }
+
+// One goroutine only looks, as monitoring does. Nothing but the lock in Snapshot orders it with
+// the others, so the race detector notices if there is none, whoever runs first.
+func TestSnapshotWhileOthersPush(t *testing.T) {
+	var q queue.Queue[int]
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for range 50 {
+			for i, v := range q.Snapshot() {
+				if v != i {
+					t.Errorf("element %d of a snapshot is %d", i, v)
+					return
+				}
+			}
+		}
+	})
+	wg.Go(func() {
+		for i := range 200 {
+			q.Push(i)
+		}
+	})
+	wg.Wait()
+}
