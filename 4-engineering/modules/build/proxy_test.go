@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -169,6 +171,94 @@ func TestAVersionNeverChanges(t *testing.T) {
 			t.Fatal("one has published the version, and the archive is from another")
 		}
 	}
+}
+
+// TestMain lets the test binary be a second process that publishes something.
+func TestMain(m *testing.M) {
+	dir := os.Getenv("PUBLISH_DIR")
+	if dir == "" {
+		m.Run()
+		return
+	}
+	switch err := Publish(dir, "v1.0.0", os.Getenv("PUBLISH_PROXY")); {
+	case errors.Is(err, ErrPublished):
+		os.Exit(3)
+	case err != nil:
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(4)
+	}
+}
+
+// Invariant 2 for two processes. The first one is stopped in the middle, when some of its files
+// are there and the version is not visible yet. Then the second one publishes the same version.
+// So it does not depend on luck whether they meet.
+func TestTwoProcessesPublishTheSameVersion(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// With a large go.mod, it takes a moment to write the files.
+	comment := strings.Repeat("// "+strings.Repeat("x", 97)+"\n", 20_000)
+	first := write(t, t.TempDir(), map[string]string{"go.mod": "module example.com/lib\n" + comment, "mark": "first"})
+	second := write(t, t.TempDir(), map[string]string{"go.mod": "module example.com/lib\n", "mark": "second"})
+	for range 20 { // until the first one was stopped at the right moment
+		proxy := t.TempDir()
+		at := filepath.Join(proxy, "example.com", "lib", "@v")
+		exists := func(suffix string) bool {
+			_, err := os.Stat(filepath.Join(at, "v1.0.0"+suffix))
+			return err == nil
+		}
+		cmd := exec.Command(self)
+		cmd.Env = append(os.Environ(), "PUBLISH_DIR="+first, "PUBLISH_PROXY="+proxy)
+		cmd.Stderr = os.Stderr
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill() }) // also if it is stopped
+		for end := time.Now().Add(20 * time.Second); !exists(".zip") && !exists(".mod") && !exists(".info"); {
+			if time.Now().After(end) {
+				t.Fatal("the other process does not publish anything")
+			}
+		}
+		if err := cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Millisecond) // the signal needs a moment
+		caught := !exists(".info")
+		result := make(chan error, 1)
+		if caught {
+			go func() { result <- Publish(second, "v1.0.0", proxy) }()
+			time.Sleep(200 * time.Millisecond) // it waits for the first one, or it goes ahead
+		}
+		if err := cmd.Process.Signal(syscall.SIGCONT); err != nil {
+			t.Fatal(err)
+		}
+		_ = cmd.Wait()
+		if !caught {
+			continue
+		}
+		var winners []string
+		switch code := cmd.ProcessState.ExitCode(); code {
+		case 0:
+			winners = append(winners, "first")
+		case 3: // ErrPublished
+		default:
+			t.Errorf("the first process ended with exit code %d", code)
+		}
+		if err := <-result; err == nil {
+			winners = append(winners, "second")
+		} else if !errors.Is(err, ErrPublished) {
+			t.Errorf("the second one: %v; want nil or ErrPublished", err)
+		}
+		if len(winners) != 1 {
+			t.Fatalf("those who have published the same version: %q; want exactly one", winners)
+		}
+		if got := inArchive(t, archives(t, proxy)[0], "example.com/lib@v1.0.0/mark"); got != winners[0] {
+			t.Fatalf("the %s one has published the version, and the archive is from the %s", winners[0], got)
+		}
+		return
+	}
+	t.Log("the files and the version appear at the same moment, so there is nothing to interrupt")
 }
 
 // Invariant 3.
