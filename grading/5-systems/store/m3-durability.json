@@ -1,0 +1,142 @@
+{
+  "replace": {
+    ".": "../solution/m3-durability",
+    "../m1-core": "../solution/m1-core"
+  },
+  "timeout": "60s",
+  "mutants": [
+    {
+      "name": "acknowledges-before-syncing",
+      "file": "../solution/m3-durability/store.go",
+      "old": "\tif s.opts.SyncEvery == 0 {\n\t\tif err := s.syncLocked(); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\t// From here on, others can see it. So it had to be durable before.\n\tr.apply(s.mem)\n\treturn nil\n",
+      "new": "\tr.apply(s.mem)\n\tif s.opts.SyncEvery == 0 {\n\t\tgo func() {\n\t\t\ts.mu.Lock()\n\t\t\tdefer s.mu.Unlock()\n\t\t\t_ = s.syncLocked()\n\t\t}()\n\t}\n\treturn nil\n",
+      "why": "the write returns before it is durable"
+    },
+    {
+      "name": "no-checksum",
+      "file": "../solution/m3-durability/log.go",
+      "old": "\tif checksum(b) != binary.LittleEndian.Uint32(b[4:]) {\n\t\treturn frame{}, false\n\t}\n",
+      "new": "",
+      "why": "damaged data is taken for good"
+    },
+    {
+      "name": "directory-not-synced",
+      "file": "../solution/m3-durability/store.go",
+      "old": "\tif err := s.fs.SyncDir(s.dir); err != nil {\n\t\treturn nil, errors.Join(err, file.Close())\n\t}\n",
+      "new": "",
+      "why": "a log that was synced can lose its name"
+    },
+    {
+      "name": "removes-before-the-snapshot-is-durable",
+      "file": "../solution/m3-durability/store.go",
+      "old": "\tif err := s.replace(s.path(\"snap\", n), func(w io.Writer) error {\n\t\tseq := uint64(0)\n",
+      "new": "\tif err := s.removeBefore(n); err != nil {\n\t\treturn err\n\t}\n\tif err := s.replace(s.path(\"snap\", n), func(w io.Writer) error {\n\t\tseq := uint64(0)\n",
+      "why": "the logs are gone while the snapshot is not there yet"
+    },
+    {
+      "name": "retries-after-a-failed-sync",
+      "file": "../solution/m3-durability/store.go",
+      "old": "\tif err := s.log.sync(); err != nil {\n\t\ts.failLocked(err)\n\t\treturn s.failed\n\t}\n",
+      "new": "\tif err := s.log.sync(); err != nil {\n\t\tif err := s.log.sync(); err != nil {\n\t\t\ts.failLocked(err)\n\t\t\treturn s.failed\n\t\t}\n\t}\n",
+      "why": "the second sync succeeds although the data was dropped"
+    },
+    {
+      "name": "ignores-a-short-write",
+      "file": "../solution/m3-durability/log.go",
+      "old": "\tif _, err := l.file.Write(b); err != nil {\n",
+      "new": "\tif n, err := l.file.Write(b); err != nil && n == 0 {\n",
+      "why": "a record that was written in part counts as written"
+    },
+    {
+      "name": "visible-before-durable",
+      "file": "../solution/m3-durability/store.go",
+      "old": "\tif s.opts.SyncEvery == 0 {\n\t\tif err := s.syncLocked(); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\t// From here on, others can see it. So it had to be durable before.\n\tr.apply(s.mem)\n",
+      "new": "\tr.apply(s.mem)\n\tif s.opts.SyncEvery == 0 {\n\t\tif err := s.syncLocked(); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n",
+      "why": "others read a value that can still be lost"
+    },
+    {
+      "name": "goes-on-after-a-failed-sync",
+      "file": "../solution/m3-durability/store.go",
+      "old": "\tif err := s.log.sync(); err != nil {\n\t\ts.failLocked(err)\n\t\treturn s.failed\n\t}\n",
+      "new": "\tif err := s.log.sync(); err != nil {\n\t\treturn err\n\t}\n",
+      "why": "later writes are accepted, and come after a gap"
+    },
+    {
+      "name": "appends-after-a-torn-write",
+      "file": "../solution/m3-durability/log.go",
+      "old": "\t\treturn l.file.Truncate(l.size) != nil, err\n",
+      "new": "\t\treturn false, err\n",
+      "why": "the next record comes after a part of the one that failed"
+    },
+    {
+      "name": "trusts-what-it-reads",
+      "file": "../solution/m3-durability/store.go",
+      "old": "\ts.log, err = s.renew(logs[len(logs)-1], next, size)\n\treturn err\n",
+      "new": "\tname := s.path(\"wal\", logs[len(logs)-1])\n\tfile, err := s.fs.Append(name)\n\tif err != nil {\n\t\treturn err\n\t}\n\tif err := file.Truncate(size); err != nil {\n\t\treturn err\n\t}\n\ts.log = &log{file: file, size: size, first: logs[len(logs)-1], next: next, durable: next - 1}\n\treturn nil\n",
+      "why": "what the process before left in memory counts as durable"
+    },
+    {
+      "name": "syncs-what-it-reads",
+      "file": "../solution/m3-durability/store.go",
+      "old": "\ts.log, err = s.renew(logs[len(logs)-1], next, size)\n\treturn err\n",
+      "new": "\tname := s.path(\"wal\", logs[len(logs)-1])\n\tfile, err := s.fs.Append(name)\n\tif err != nil {\n\t\treturn err\n\t}\n\tif err := errors.Join(file.Truncate(size), file.Sync()); err != nil {\n\t\treturn err\n\t}\n\ts.log = &log{file: file, size: size, first: logs[len(logs)-1], next: next, durable: next - 1}\n\treturn nil\n",
+      "why": "after a failed sync, another one succeeds without writing anything"
+    },
+    {
+      "name": "recovery-removes-too-early",
+      "file": "../solution/m3-durability/store.go",
+      "old": "\t\tif err := s.fs.SyncDir(s.dir); err != nil {\n\t\t\treturn err\n\t\t}\n",
+      "new": "",
+      "why": "the snapshot is visible, but its name can still be lost, and the logs are removed"
+    },
+    {
+      "name": "skips-damage",
+      "file": "../solution/m3-durability/log.go",
+      "old": "\tif provesDurable(tail, seq) {\n",
+      "new": "\tif false && provesDurable(tail, seq) {\n",
+      "why": "everything after a damaged record is dropped without a word"
+    },
+    {
+      "name": "torn-record-is-an-error",
+      "file": "../solution/m3-durability/log.go",
+      "old": "\tif provesDurable(tail, seq) {\n",
+      "new": "\tif provesDurable(tail, seq) || true {\n",
+      "why": "an unfinished write keeps the store from opening"
+    },
+    {
+      "name": "snapshot-not-synced",
+      "file": "../solution/m3-durability/store.go",
+      "old": "errors.Join(w.Flush(), file.Sync(), file.Close())",
+      "new": "errors.Join(w.Flush(), file.Close())",
+      "why": "the snapshot has its name before it has its content"
+    },
+    {
+      "name": "expired-values-come-back",
+      "file": "../solution/m3-durability/log.go",
+      "old": "\tcase opSet, opSetUntil:\n\t\tmem.Set(r.key, r.item)\n",
+      "new": "\tcase opSet, opSetUntil:\n\t\tif !r.item.Expires.IsZero() && !time.Now().Before(r.item.Expires) {\n\t\t\treturn\n\t\t}\n\t\tmem.Set(r.key, r.item)\n",
+      "why": "an expired record is skipped, and the one before it becomes visible"
+    },
+    {
+      "name": "snapshot-holds-the-lock",
+      "file": "../solution/m3-durability/store.go",
+      "old": "\tn, items, err := s.rotate()\n\tif err != nil {\n\t\treturn err\n\t}\n",
+      "new": "\tn, items, err := s.rotate()\n\tif err != nil {\n\t\treturn err\n\t}\n\ts.mu.Lock()\n\tdefer s.mu.Unlock()\n",
+      "why": "no write gets in until the snapshot is on disk"
+    },
+    {
+      "name": "logs-stay",
+      "file": "../solution/m3-durability/store.go",
+      "old": "\treturn s.removeBefore(n)\n",
+      "new": "\treturn nil\n",
+      "why": "the space on disk grows with every write"
+    },
+    {
+      "name": "never-syncs-in-the-background",
+      "file": "../solution/m3-durability/store.go",
+      "old": "\t\t\tif s.log.durable != s.log.next-1 {\n",
+      "new": "\t\t\tif s.log.durable > s.log.next {\n",
+      "why": "with SyncEvery, nothing is durable before the end"
+    }
+  ]
+}
