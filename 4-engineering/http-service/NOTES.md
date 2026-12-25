@@ -27,6 +27,25 @@ The zero value of `http.Server` waits for ever. **[documented]** Four fields mat
 - A number that goes into an `any` becomes a `float64` and loses digits above 2^53. Decode into an integer field, or use `UseNumber`.
 - A field that is missing and one that is `null` or zero look the same afterwards. Where the difference matters, as in a PATCH request, use a pointer or a type with its own `UnmarshalJSON`.
 
+### `encoding/json/v2`
+
+Since Go 1.27, there is a second version of the package in the standard library, and the first one is built on top of it. For new code, v2 is the better choice, because its defaults are stricter. **[documented]**
+
+| | v1 | v2 |
+|---|---|---|
+| Names of fields | any case matches | only the exact name |
+| The same name twice in an object | the last one wins | an error |
+| Invalid UTF-8 | is replaced | an error |
+| A `nil` slice or map | `null` | `[]` or `{}` |
+| `omitempty` | leaves out `0`, `""`, `false` and empty lists | leaves out what is *empty in JSON*: `null`, `""`, `[]`, `{}`. A `0` stays. |
+| `time.Duration` | a number of nanoseconds | an error, until the field says which format it wants |
+| Order of map keys | sorted | not fixed, except with `Deterministic(true)` |
+| Unknown fields | ignored | ignored, except with `RejectUnknownMembers(true)` |
+
+`json.UnmarshalRead(r, &v)` reads to the end, and reports what is left over. So the trap with `Token` above does not exist there.
+
+A name that occurs twice is more than untidy. If a proxy checks the first `"role"`, and your service uses the last one, somebody is an administrator. When you change from v1 to v2, the *readers* of your output notice it: `null` has become `[]`, and `n` is suddenly there with the value 0. To change slowly, v2 accepts options that bring back the old behaviour one by one.
+
 ## Writing HTML
 
 `html/template` knows the structure of the page. It escapes the same value differently in text, in an attribute, in a URL and in a script. **[documented]** `text/template` does nothing of the kind, and has the same functions, so a wrong import is a security hole that compiles. Never pass user input through `template.HTML`. That type means "I have checked this".
@@ -65,7 +84,22 @@ For metrics, start with **RED**: rate, errors, duration. Add the number of reque
 - **`rows.Err` is not checked.** `Next` returns false at the end and also when the connection breaks. Without the check, a short list looks complete.
 - **A transaction has no end** on some path. `defer tx.Rollback()` directly after `BeginTx` covers all of them. After a `Commit`, it does nothing. **[documented]**
 
-Pass the context to every call. Limit the pool with `SetMaxOpenConns`, or a busy moment opens more connections than the database allows. And use placeholders for values, never `Sprintf`.
+Use placeholders for values, never `Sprintf`. And set the four numbers of the pool, because their defaults fit nobody **[documented]**:
+
+| | Default | Think about |
+|---|---|---|
+| `SetMaxOpenConns` | no limit | what the database allows, divided by the number of your processes. Without a limit, a busy moment opens hundreds, and the database refuses everybody. |
+| `SetMaxIdleConns` | 2 | as many as are usually busy. With 2, a load of 20 closes and opens connections all the time. |
+| `SetConnMaxLifetime` | for ever | some minutes, so that connections move to a new server behind the same name |
+| `SetConnMaxIdleTime` | for ever | shorter than the time after which a firewall forgets a connection |
+
+With a limit, there is a queue: whoever needs a connection waits for one, **as long as its context allows**. A call without a deadline waits for ever. So pass the context of the request to every call, and watch `db.Stats().WaitCount` and `WaitDuration`. When they rise, either the pool is too small, or somebody does not give connections back.
+
+## Files that a client names
+
+`filepath.Join("/uploads", name)` with the name `../../etc/passwd` leads out of the directory. To clean the path first helps against that, but not against a symbolic link in the directory, nor against one that somebody creates between your check and your `Open`.
+
+`os.OpenRoot("/uploads")` returns an `*os.Root`, whose methods never leave the directory: not with `..`, not with an absolute path, and not over a link. **[documented, since Go 1.24]** Open it once, at the start. It is safe for several goroutines. For a single file, there is `os.OpenInRoot`. It does not help against files that are too large, and not against device files, so ask `Stat` before you read, and limit the size.
 
 ## Shutting down
 
@@ -89,9 +123,11 @@ Readiness and liveness are different questions. "Do not send me anything" is no 
 
 - The defaults of `http.DefaultTransport`.
 - How soon the server notices that a client has gone.
+- The order in which v2 of `encoding/json` writes the keys of a map.
 
 ## Read next
 
 - [`net/http`](https://pkg.go.dev/net/http), the comments on `Server`, `Client` and `Transport`
 - [So you want to expose Go on the Internet](https://blog.cloudflare.com/exposing-go-on-the-internet/)
+- [`encoding/json`, "Migrating to v2"](https://pkg.go.dev/encoding/json#hdr-Migrating_to_v2), and [Traversal-resistant file APIs](https://go.dev/blog/osroot)
 - [Structured Logging with slog](https://go.dev/blog/slog) and [Accessing databases](https://go.dev/doc/database/)

@@ -25,6 +25,19 @@ If a function needs an order that is not `<`, let the caller bring one: `func(a,
 
 Write it for one type first. When the third copy appears, it is time.
 
+## A generic package for others
+
+An exported generic function has more to get right than one of your own, because its constraint is a part of the API. Look at `slices` and `maps`, which show all of these rules:
+
+- **Ask for as little as possible.** `slices.Index` needs `comparable`, `slices.IndexFunc` needs nothing. For each function with a constraint, offer one that takes a function instead: `Sort` and `SortFunc`. Otherwise, everybody whose type has no `<` is locked out.
+- **Give back the type that came in.** `func Clone[E any](s []E) []E` turns an `IDs` into a `[]ID`, and its methods are gone. `func Clone[S ~[]E, E any](s S) S` keeps it.
+- **Type parameters that cannot be inferred come first,** so that a caller can name them and leave out the rest: `Convert[float64](xs)`.
+- **No constraint in the API that lists types,** if a method would do. Nobody outside can add a type to `int | float64`.
+- **Think about the zero value.** `func (c *Cache[K, V]) Get(k K) V` cannot say "not there". Return `(V, bool)`.
+- **Adding a type parameter breaks clients** that wrote the others down, and so does a stricter constraint. A weaker one is safe for callers. What was *not* generic breaks nearly nobody when it becomes generic, except where the function is used as a value.
+
+**When not to:** if there is only one type today. If the documentation has to explain the constraint in more than one sentence. If an interface would do, because its users can read it. If a type has more than two or three parameters, because each type that contains it needs them too. A little copying is cheaper than an abstraction that nobody understands, and you can still make it generic later. The other way round is a new major version.
+
 ## What the compiler does
 
 Types with the same underlying type share one compiled version of a function, and all pointer types share one. The differences come from a hidden table. **[implementation, Go 1.27]** So generic code is not automatically as fast as code written by hand: a method call through a type parameter that is a pointer goes through that table, and often cannot be inlined. For numbers and strings, there is no difference. Measure if it matters.

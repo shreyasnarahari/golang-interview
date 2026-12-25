@@ -64,6 +64,24 @@
       "old": "\tif err := rows.Err(); err != nil {\n\t\treturn nil, err\n\t}\n",
       "new": "",
       "why": "a broken connection looks like the end"
+    },
+    {
+      "name": "checks-the-text",
+      "old": "\tif info, err := root.Stat(name); err != nil {\n\t\treturn nil, err\n\t} else if !info.Mode().IsRegular() {\n\t\treturn nil, fmt.Errorf(\"drill: %s is not a regular file\", name)\n\t}\n\tf, err := root.Open(name)\n",
+      "new": "\tif bytes.Contains([]byte(name), []byte(\"..\")) || len(name) == 0 || name[0] == '/' {\n\t\treturn nil, errors.New(\"drill: invalid name\")\n\t}\n\tname = root.Name() + \"/\" + name\n\tif info, err := os.Stat(name); err != nil {\n\t\treturn nil, err\n\t} else if !info.Mode().IsRegular() {\n\t\treturn nil, fmt.Errorf(\"drill: %s is not a regular file\", name)\n\t}\n\tf, err := os.Open(name)\n",
+      "why": "a symbolic link leads out of the directory"
+    },
+    {
+      "name": "opens-the-pipe",
+      "old": "\t} else if !info.Mode().IsRegular() {\n",
+      "new": "\t} else if info.IsDir() {\n",
+      "why": "opening a named pipe blocks until somebody writes to it"
+    },
+    {
+      "name": "cuts-off",
+      "old": "\tif int64(len(data)) > limit {\n\t\treturn nil, ErrTooLarge\n\t}\n\treturn data, nil\n",
+      "new": "\treturn data[:min(int64(len(data)), limit)], nil\n",
+      "why": "a file that is too large looks like a complete one"
     }
   ]
 }

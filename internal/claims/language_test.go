@@ -148,3 +148,18 @@ func TestWrappedEOFIsAnError(t *testing.T) {
 type wrappedEOF struct{}
 
 func (wrappedEOF) Read([]byte) (int, error) { return 0, fmt.Errorf("end: %w", io.EOF) }
+
+type ids []int
+
+// 1-language/generics-iterators/NOTES.md: S ~[]E keeps the type of the argument.
+func TestSliceConstraintKeepsTheType(t *testing.T) {
+	plain := func(s any) string { return fmt.Sprintf("%T", s) }
+	if got := plain(slices.Clone(ids{1})); got != "claims.ids" {
+		t.Errorf("slices.Clone returns a %s; want claims.ids", got)
+	}
+	if got := plain(cloneElements(ids{1})); got != "[]int" {
+		t.Errorf("Clone[E any](s []E) []E returns a %s; want []int", got)
+	}
+}
+
+func cloneElements[E any](s []E) []E { return append([]E(nil), s...) }

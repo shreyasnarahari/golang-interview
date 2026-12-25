@@ -3,6 +3,7 @@ package claims
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"net"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang-interview/4-engineering/http-service/drill/fakedb"
 )
 
 // 4-engineering/http-service/NOTES.md: what json.Decoder accepts by default.
@@ -72,4 +75,83 @@ func TestWriteTimeoutAndShutdown(t *testing.T) {
 	if err := server.Shutdown(ended); !errors.Is(err, context.Canceled) || time.Since(start) > 80*time.Millisecond {
 		t.Errorf("Shutdown = %v after %v; want it to give up at once", err, time.Since(start))
 	}
+}
+
+// 4-engineering/http-service/NOTES.md: the table with the defaults of both versions.
+func TestJSONv2IsStricter(t *testing.T) {
+	type value struct {
+		Name string         `json:"name"`
+		List []int          `json:"list"`
+		Map  map[string]int `json:"map"`
+		N    int            `json:"n,omitempty"`
+		S    string         `json:"s,omitempty"`
+	}
+	for in, want := range map[string]struct {
+		v1, v2   string // the name afterwards
+		rejected bool   // by v2
+	}{
+		`{"NAME":"x"}`:            {"x", "", false},
+		`{"name":"x","name":"y"}`: {"y", "x", true},
+		"{\"name\":\"\xff\"}":     {"\ufffd", "", true},
+		`{"unknown":1}`:           {"", "", false},
+	} {
+		var a, b value
+		if err := json.Unmarshal([]byte(in), &a); err != nil || a.Name != want.v1 {
+			t.Errorf("v1 makes %q of %s (%v); want %q", a.Name, in, err, want.v1)
+		}
+		if err := jsonv2.Unmarshal([]byte(in), &b); (err != nil) != want.rejected || b.Name != want.v2 {
+			t.Errorf("v2 makes %q of %s (%v); want %q, and an error: %t", b.Name, in, err, want.v2, want.rejected)
+		}
+	}
+	a, err1 := json.Marshal(value{})
+	b, err2 := jsonv2.Marshal(value{})
+	if string(a) != `{"name":"","list":null,"map":null}` || string(b) != `{"name":"","list":[],"map":{},"n":0}` {
+		t.Errorf("the zero value is %s (%v) and %s (%v)", a, err1, b, err2)
+	}
+	if _, err := json.Marshal(time.Second); err != nil {
+		t.Errorf("v1 cannot marshal a Duration: %v", err)
+	}
+	if _, err := jsonv2.Marshal(time.Second); err == nil {
+		t.Error("v2 marshals a Duration without a format")
+	}
+	m := make(map[int]int)
+	for i := range 100 {
+		m[i] = i
+	}
+	x, _ := jsonv2.Marshal(m)
+	y, _ := jsonv2.Marshal(m)
+	if z, _ := jsonv2.Marshal(m); string(x) == string(y) && string(y) == string(z) {
+		t.Error("v2 has written 100 keys in the same order three times")
+	}
+	x, _ = jsonv2.Marshal(m, jsonv2.Deterministic(true))
+	if y, _ = jsonv2.Marshal(m, jsonv2.Deterministic(true)); string(x) != string(y) {
+		t.Error("with Deterministic, the order changes")
+	}
+	var v value
+	if err := jsonv2.UnmarshalRead(strings.NewReader(`{"name":"x"} garbage`), &v); err == nil {
+		t.Error("UnmarshalRead of v2 accepts what comes after the value")
+	}
+	if err := jsonv2.Unmarshal([]byte(`{"unknown":1}`), &v, jsonv2.RejectUnknownMembers(true)); err == nil {
+		t.Error("RejectUnknownMembers accepts an unknown member")
+	}
+}
+
+// 4-engineering/http-service/NOTES.md: whoever needs a connection waits as long as the context
+// allows, and Stats counts it.
+func TestThePoolIsAQueue(t *testing.T) {
+	db, _ := fakedb.Open() // one connection
+	defer func() { _ = db.Close() }()
+	busy, err := db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := db.Conn(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a second connection: %v; want the error of the context", err)
+	}
+	if s := db.Stats(); s.WaitCount != 1 || s.WaitDuration < 20*time.Millisecond {
+		t.Errorf("Stats: %d waited for %v; want 1, for 20ms or more", s.WaitCount, s.WaitDuration)
+	}
+	_ = busy.Close()
 }

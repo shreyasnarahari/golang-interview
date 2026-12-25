@@ -1,11 +1,13 @@
-// Package drill: three small functions around things that every service does: read
-// JSON, write HTML, and use a database.
+// Package drill: small functions around things that every service does: read JSON, write
+// HTML, use a database, and read a file that a client names.
 package drill
 
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io"
+	"os"
 )
 
 // Profile is what a user can change.
@@ -73,4 +75,18 @@ func SaveAll(ctx context.Context, db *sql.DB, quotes []Quote) error {
 // the connection can be used by others afterwards.
 func Above(ctx context.Context, db *sql.DB, cents int64) ([]Quote, error) {
 	panic("TODO: implement Above")
+}
+
+// ErrTooLarge says that a file is larger than allowed.
+var ErrTooLarge = errors.New("drill: file too large")
+
+// ReadUpload returns the content of the file with that name below root. The name comes from a
+// client. Whatever it is, and whatever is in the directory, the content of a file outside of
+// root is never returned. That includes symbolic links that lead out of it.
+//
+// If the file has more than limit bytes, ReadUpload returns ErrTooLarge, and has read at most
+// one byte more than that, even if the file grows meanwhile. Only regular files are read.
+// Everything else is an error, and does not block.
+func ReadUpload(root *os.Root, name string, limit int64) ([]byte, error) {
+	panic("TODO: implement ReadUpload")
 }

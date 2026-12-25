@@ -3,6 +3,7 @@ package claims
 import (
 	"bytes"
 	"context"
+	"io"
 	"runtime"
 	"runtime/pprof"
 	"strings"
@@ -131,5 +132,16 @@ func TestClaim(t *testing.T) {
 `)
 	if err != nil {
 		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// 3-runtime/observability/NOTES.md: two CPU profiles at once do not work.
+func TestOnlyOneCPUProfile(t *testing.T) {
+	if err := pprof.StartCPUProfile(io.Discard); err != nil {
+		t.Skipf("somebody else is profiling: %v", err)
+	}
+	defer pprof.StopCPUProfile()
+	if err := pprof.StartCPUProfile(io.Discard); err == nil {
+		t.Error("a second CPU profile has started")
 	}
 }

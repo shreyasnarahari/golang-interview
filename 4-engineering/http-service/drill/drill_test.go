@@ -4,8 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -144,5 +147,55 @@ func TestAboveReportsABrokenConnection(t *testing.T) {
 		if got, err := Above(ctx, db, 0); !errors.Is(err, fakedb.ErrBroken) {
 			t.Fatalf("Above = %v, %v; want %v and not a short list", got, err, fakedb.ErrBroken)
 		}
+	}
+}
+
+func TestReadUpload(t *testing.T) {
+	dir := t.TempDir()
+	uploads := filepath.Join(dir, "uploads")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.MkdirAll(filepath.Join(uploads, "sub"), 0o755))
+	must(os.Mkdir(filepath.Join(dir, "uploads-private"), 0o755)) // begins with the same text
+	for name, data := range map[string]string{
+		"secret": "secret", "uploads-private/x": "secret", "uploads/a.txt": "hello", "uploads/sub/b": "", "uploads/exact": "1234567890", "uploads/more": "12345678901",
+	} {
+		must(os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644))
+	}
+	must(os.Symlink("../secret", filepath.Join(uploads, "link")))
+	must(os.Symlink("..", filepath.Join(uploads, "up")))
+	must(os.Symlink("a.txt", filepath.Join(uploads, "inside")))
+	must(syscall.Mkfifo(filepath.Join(uploads, "pipe"), 0o644))
+	root, err := os.OpenRoot(uploads)
+	must(err)
+	defer func() { _ = root.Close() }()
+
+	for name, want := range map[string]string{"a.txt": "hello", "sub/b": "", "exact": "1234567890", "inside": "hello", "sub/../a.txt": "hello"} {
+		if got, err := ReadUpload(root, name, 10); err != nil || string(got) != want {
+			t.Errorf("ReadUpload(%q) = %q, %v; want %q", name, got, err, want)
+		}
+	}
+	for _, name := range []string{
+		"../secret", "sub/../../secret", filepath.Join(dir, "secret"), "../uploads-private/x", "link", "up/secret", "sub", ".", "", "missing", "pipe",
+	} {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			if got, err := ReadUpload(root, name, 10); err == nil {
+				t.Errorf("ReadUpload(%q) = %q; want an error", name, got)
+			}
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("ReadUpload(%q) blocks", name)
+		}
+	}
+	if got, err := ReadUpload(root, "more", 10); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("a file of 11 bytes with the limit 10: %q, %v; want ErrTooLarge", got, err)
 	}
 }

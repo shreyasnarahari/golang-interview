@@ -64,6 +64,27 @@ Two things to get right:
 
 There can be only one active flight recorder in a process. **[documented]**
 
+## Profiles all the time
+
+A profile that you take during an incident comes too late, and there is nothing to compare it with. **Continuous profiling** takes one from each service now and then, for example 10 seconds of every minute, and stores it with the version and the instance. Then you can ask what no single profile can answer: what became more expensive with the last release?
+
+- **Take it from a sample.** A CPU profile interrupts the program 100 times per second for each busy CPU, and the cost is small. A few instances of a service are enough. But measure that cost for your own program, and do not let all of them profile at the same second.
+- **Two at once do not work.** While a CPU profile runs, starting another one is an error. **[documented]** So a collector and somebody with `curl` can get into each other's way.
+- **Compare by `-diff_base`.** Make both comparable with `-normalize`, because the load is never the same.
+- **Labels** show which customer or endpoint has the costs. Take few different values. An ID per request makes a profile as large as a log.
+
+The simplest form is a loop that gets `/debug/pprof/profile?seconds=10` from the internal port and stores the file. The products that you can buy do little else, but they have the user interface.
+
+### From the profile into the build
+
+Profile-guided optimisation uses such profiles. The experiment is in [`profiling/pgo`](../../4-engineering/profiling/pgo/README.md). As a part of your delivery, it looks like this:
+
+1. **Collect** CPU profiles from production, from several instances and times of day. A benchmark shows the compiler your benchmark.
+2. **Merge** them: `go tool pprof -proto a.pprof b.pprof c.pprof > default.pgo`
+3. **Commit** the file next to `package main`. `go build` uses it without a flag. **[documented]** The path is recorded in the program (`go version -m`). Without the file in the repository, a build cannot be repeated.
+4. **Renew it** with each release or each month, by a job, and not by hand. The profile comes from a program that was built with the last one. That is fine: the compiler works with names and relative line numbers, so it tolerates a program that has moved on a little. **[documented]**
+5. **Check** each time that it is worth it, with `benchstat`, against `-pgo=off`. The price is a longer build and a larger file. If you cannot measure a gain, remove it.
+
 ## What you may rely on
 
 **Guaranteed:**

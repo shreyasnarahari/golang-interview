@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"os"
 )
 
 // Profile is what a user can change.
@@ -137,4 +138,31 @@ func Above(ctx context.Context, db *sql.DB, cents int64) ([]Quote, error) {
 		return nil, err
 	}
 	return quotes, nil
+}
+
+// ErrTooLarge says that a file is larger than allowed.
+var ErrTooLarge = errors.New("drill: file too large")
+
+// ReadUpload returns the content of the file with that name below root.
+func ReadUpload(root *os.Root, name string, limit int64) ([]byte, error) {
+	// Look before opening: to open a named pipe blocks until somebody writes to it.
+	if info, err := root.Stat(name); err != nil {
+		return nil, err
+	} else if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("drill: %s is not a regular file", name)
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	// The size from Stat would be out of date by now. What counts is what is read.
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, ErrTooLarge
+	}
+	return data, nil
 }
