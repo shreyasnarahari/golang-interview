@@ -89,6 +89,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
+	inUnit := mutantsByUnit(units) // before pick, which may leave out some parts of a unit
 	if query != "" {
 		units = pick(units, query, func(u *Unit) bool {
 			return (*tests == "" || u.Spec.Pass > 0) && (*debug == "" || u.Spec.Fix != nil)
@@ -131,27 +132,47 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		go func() { reports[i] <- g.gradeUnit(ctx, u, !*solutions) }()
 	}
 	var total tally
-	mutants := make(map[string]int) // by unit, without the name of the part
+	graded := make(map[string]bool) // units of which at least one part was graded
 	for _, ch := range reports {
 		rep := <-ch
 		if ctx.Err() != nil {
 			return fail(ctx.Err())
 		}
 		rep.print(stdout)
-		if strings.Count(rep.unit.Name, "/") >= 2 { // level/unit/part
-			parts := strings.SplitN(rep.unit.Name, "/", 3)
-			mutants[parts[0]+"/"+parts[1]] += len(rep.unit.Spec.Mutants)
+		if name, ok := unitOf(rep.unit.Name); ok {
+			graded[name] = true
 		}
 		total.add(rep)
 	}
-	for _, name := range slices.Sorted(maps.Keys(mutants)) {
-		if n := mutants[name]; n < *least {
+	for _, name := range slices.Sorted(maps.Keys(graded)) {
+		if n := inUnit[name]; n < *least {
 			fmt.Fprintf(stdout, "FAIL %s has %d mutants; want at least %d\n", name, n, *least)
 			total.worst = max(total.worst, statusFailed)
 		}
 	}
 	fmt.Fprintln(stdout, total.String())
 	return int(total.worst)
+}
+
+// unitOf returns the unit that a part belongs to: 2-concurrency/lifetimes for
+// 2-concurrency/lifetimes/build. Programs such as debug/01-job-queue-stops have no parts.
+func unitOf(part string) (string, bool) {
+	parts := strings.SplitN(part, "/", 3)
+	if len(parts) < 3 {
+		return "", false
+	}
+	return parts[0] + "/" + parts[1], true
+}
+
+// mutantsByUnit counts the mutants of each unit over all of its parts.
+func mutantsByUnit(units []*Unit) map[string]int {
+	n := make(map[string]int)
+	for _, u := range units {
+		if name, ok := unitOf(u.Name); ok {
+			n[name] += len(u.Spec.Mutants)
+		}
+	}
+	return n
 }
 
 // jobs is how many suites may build or run at once. It is low on purpose:

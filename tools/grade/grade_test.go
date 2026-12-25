@@ -313,6 +313,26 @@ func TestMinMutants(t *testing.T) {
 	}
 }
 
+// A query can match one part of a unit. The minimum is for the whole unit nevertheless.
+func TestMinMutantsCountsThePartsThatAreNotGraded(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{"go.mod": "module x\n"}
+	for _, part := range []string{"build", "debug"} {
+		dir := "1-x/unit/" + part
+		files[dir+"/a.go"] = "package a\n\nconst A = 1\n"
+		files[dir+"/b.txt"] = "package a\n\nconst A = 2\n"
+		files[dir+"/a_test.go"] = "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif A != 2 {\n\t\tt.Fail()\n\t}\n}\n"
+		files["grading/"+dir+".json"] = `{"replace": {"a.go": "b.txt"}, "mutants": [{"name": "three", "old": "2", "new": "3", "why": "one too many"}]}`
+	}
+	root := module(t, files)
+	for n, want := range map[string]int{"2": 0, "3": 1} {
+		var out strings.Builder
+		if code := run(t.Context(), []string{"-root", root, "-unit", "debug", "-min-mutants", n}, &out, &out); code != want {
+			t.Errorf("-min-mutants %s: exit code %d; want %d:\n%s", n, code, want, out.String())
+		}
+	}
+}
+
 func TestNoUnitsIsAnError(t *testing.T) {
 	t.Parallel()
 	var out strings.Builder
