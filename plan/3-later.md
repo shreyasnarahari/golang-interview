@@ -2,7 +2,7 @@
 
 - **Branch:** `stage-3-expert`
 - **Depends on:** Stage 2 exit gate ([2-next.md](2-next.md))
-- **Status:** not started
+- **Status:** built. The final audit (Part E, 1 to 3) is open, because it needs a session that has not built the units
 
 Stages 1 and 2 teach skills one at a time. This stage asks the learner to combine them: build a system that must not lose data, prove it, make it fast, and defend the design. It also adds the last specialist units and turns the interview material into an optional track.
 
@@ -288,10 +288,10 @@ make store-crash                              # 1,000 power losses + 200 kills, 
 make labs
 ```
 
-- [ ] The A4 harness catches every A3 mutant.
-- [ ] The A5 improvements are supported by data, and the failed attempt is written up.
-- [ ] The defence and project rubrics were each tried once on real work.
-- [ ] `core-topics/`, `capstones/` and `real-interview-q/` are gone.
+- [x] The A4 harness catches every A3 mutant.
+- [x] The A5 improvements are supported by data, and the failed attempt is written up.
+- [x] The defence and project rubrics were each tried once on real work.
+- [x] `core-topics/`, `capstones/` and `real-interview-q/` are gone.
 - [ ] The final audit ran in a separate session, and its findings are fixed or recorded.
 
 ---
@@ -300,31 +300,69 @@ make labs
 
 Update this whenever a session stops.
 
-- [ ] A1. Core. Commit:
-- [ ] A2. Network server. Commit:
-- [ ] A3. Durability. Commit:
-- [ ] A4. Failure testing. Commit:
-- [ ] A5. Performance. Commit:
-- [ ] A. Defence and rubric. Commit:
-- [ ] B. Independent project. Commit:
-- [ ] C1. api-design. Commit:
-- [ ] C2. modules. Commit:
-- [ ] C3. unsafe-cgo. Commit:
-- [ ] C4. Additions. Commit:
-- [ ] D. Interview track. Commit:
-- [ ] E. Final audit. Commit:
+- [x] A1. Core. Commit: `ad0e7fc`
+- [x] A2. Network server. Commit: `38d3fd4`
+- [x] A3. Durability. Commit: `d8e58ac`
+- [x] A4. Failure testing. Commit: `fd20a7b`
+- [x] A5. Performance. Commit: `84f8666`
+- [x] A. Defence and rubric. Commit: `84f8666`
+- [x] B. Independent project. Commit: `609d9ab`
+- [x] C1. api-design. Commit: `e69cb40`
+- [x] C2. modules. Commit: `2ba4524`
+- [x] C3. unsafe-cgo. Commit: `8b6a073`
+- [x] C4. Additions. Commit: `51ce4a5`
+- [x] D. Interview track. Commit: `22549da`
+- [ ] E. Final audit. Items 4 to 7 are done (`6a79ce1` and the handoff below). Items 1, 2, 3 and 8 are open.
 
-**Notes for the next session:**
+**Notes for the next session: the final audit**
+
+Start a session without any memory of building this, and give it this prompt:
+
+> Do the final audit in `plan/3-later.md`, Part E, items 1 to 3. You have not built these units, and that is the point: do not read "Handoff out" before you have finished. Clone the repository into a new directory, and follow `README.md` as a learner would. Write down every point of confusion. Then do one unit from each level without opening `solution/` or `grading/`, and compare. Then write at least two new mutants for each unit from its contract alone, without reading the existing ones, and add those that survive to the specs, with a stronger test. Report how many survived. If it was more than 10%, repeat it.
+
+The units to be most suspicious about are named under "Known weak spots" below.
 
 ---
 
-## Handoff out (fill in at the end)
+## Handoff out
 
 For whoever maintains the repo next.
 
-- **Finished on / final commit:**
-- **Exit gate output (paste the summary lines):**
-- **Totals:** units ___, mutants ___, labs ___, debug programs ___
+- **Finished on / final commit:** 2026-12-25, branch `stage-3-expert`. The audit by a fresh session is open.
+- **Exit gate output,** with go1.27.5 on linux/amd64:
+
+  ```
+  make ci                                exit 0, from a clean clone
+    grade: 85 units, 0 failing solutions, 508 mutants, 508 killed, 0 survivors, 0 spec errors, 24 broken programs
+    make labs: 10 answer keys, 0 answers out of date
+    make store-crash: 1,000 simulated runs and 200 real kills, no acknowledged write lost
+  make vuln                              no vulnerabilities found
+  grade -solutions -count 100            NOT FINISHED when this was written; it was still running
+  ```
+
+- **Totals:** 19 units on levels 1 to 4, the store with five milestones, the independent project, 18 interview patterns and ten programs for review. 508 mutants, 10 labs and quizzes with 118 questions, 24 broken programs to repair, 130 recall questions.
+- **Changes from this plan, and why:**
+  - *The milestones of the store are packages that import each other by their path.* So M3 runs on the learner's own M1, and the grader swaps in the references. `daemon/` and `harness/` are given.
+  - *The fake file system is an exercise of M4, and the tests of M3 already need one.* They use the reference in `solution/m4-failure/`, and the README says not to read it.
+  - *A load generator is part of M5* (`m5-performance/load`), with tests in virtual time that reject a closed loop.
+  - *`throughput/` grades M5 against a simulated disk* on which each sync takes 4 ms. The factor of two on real hardware is a matter for the report.
+  - *A learner may split code over other files than the reference.* `grade` replaces whole directories. A spec can also run a suite in another directory (`dir`), and in a unit in which the learner writes tests, they are first judged with the reference code and then run against the learner's own.
+  - *The defects in `code-review/` are proved by tests*, which run with `make claims`.
+  - *C2 has three reports instead of a broken program*, because the usual mistakes with modules are not in a program.
+  - *Replication (stretch goal) was not done.*
+  - *`make next`* runs everything with the newest version of Go. CI does that every week.
+- **The defence and the project rubric** were each tried once on the reference store, by its author: 50 of 60, and 18 of 24. That tests the questions and the scale, and is no independent judgement. It found a real mistake, a limit of 128 MiB per client that should have been 2.
 - **Known weak spots:**
-- **Claims to re-check at the next Go release:**
-- **What a learner who finishes this can do, and the evidence:**
+  - Nobody but the author has worked through any of this. That is what the audit is for. All mutants are by the author of the tests, too.
+  - The tests of the store assume that data goes through `vfs.FS`, and that a file grows when a key is set. A design that allocates its log in advance fails `TestTornRecord` for no good reason.
+  - `TestPowerLossWhileRecovering` tries 24 × 8 pairs of failures with 20 seeds. A design with many more operations per write needs higher limits.
+  - The performance numbers are from one laptop with a virtual disk, and other work was running on it from time to time. The method is in the report.
+  - The keys of `code-review/` were checked by tests only for the worst defects of each program.
+  - The answers in `recall/` were read once against the claims, and five needed a correction. There may be more.
+  - Three checks need a machine without other work: `scheduler-netpoller/fix` (the mutant `one-at-a-time`), `testing/build` (`lost-update`, rarely) and `throughput`. On a machine on which another program used all CPUs, the first survived in most runs, with 1.27.5 and with 1.28rc1 alike. CI gives each level a machine of its own.
+- **Of the five areas in the goal,** language, concurrency and runtime are well covered, and each statement has a test or a source. *Engineering* lacks work in a large code base that somebody else has written: reading it, changing it, reviewing a real pull request. *Synthesis* is only as good as the independent project, and nobody checks that but a person. Not covered at all: distributed systems, observability beyond one process, and working with a team.
+- **Claims to re-check at the next Go release** (`make next` with go1.28rc1 did this on 2026-12-25):
+  - All claims, all answer keys of the labs, and the tools pass with go1.28rc1 without a change.
+  - `go vet` of 1.28 has a new check for a missing `Scanner.Err`. It found a defect that was planted on purpose in `interview/code-review/02-import`. That defect was taken out, because the exercise says that `go vet` finds nothing.
+  - The next ones to look at: the cost of a cgo call and the limits of `checkptr` (`unsafe-cgo/quiz`), the defaults of `encoding/json/v2` (`internal/claims/http_test.go`), and everything marked **[implementation, Go 1.27]**.
+- **What a learner who finishes this can do, and the evidence:** see "What it proves, and what it does not" in [`README.md`](../README.md).
