@@ -1,13 +1,13 @@
 # golang-interview — common tasks
 #
 # Practise
-#   make try U=lifetimes/build    grade your work in a unit, a capstone or one part of them
+#   make try U=lifetimes/build    grade your work in a unit, a milestone or one part of them
 #   make tests U=testing/build    grade the tests that you wrote; HINTS=1 explains survivors
 #   make debug U=debug/01         grade your repair of a broken program
 #   make predict L=allocation     start a lab: write down what you expect
 #   make measure L=allocation     compare your predictions with a measurement
 #   make check L=allocation       grade your work on the lab's program
-#   make anki                     export the question banks to anki.tsv
+#   make anki                     export the recall questions to anki.tsv
 #
 # Check the repository
 #   make tools      install the pinned linter, vulnerability checker and benchstat in .bin/ (once)
@@ -19,14 +19,15 @@
 #   make tooltest   test the programs in tools/ and the harness of the store
 #   make grade      every solution passes its tests, and every known-wrong version fails
 #   make test       only the solutions, without the known-wrong versions (alias: race)
-#   make claims     run the tests behind the technical claims in the notes
+#   make claims     run the tests behind the technical claims, and prove the defects in code-review
 #   make mdcheck    run the complete programs embedded in Markdown
 #   make labs       compare the answer keys of all labs with a measurement
 #   make store-crash  1,000 simulated power losses and 200 real kills; MINE=1 for your own store
 #   make vuln       govulncheck
+#   make next       run everything with the newest version of Go, including candidates
 #   make soak       run every solution 100 times to find flaky tests; U=2-concurrency for a part
 
-.PHONY: try tests debug predict measure check anki tools ci check-repo fmt vet lint build tooltest grade test race claims mdcheck labs store-crash vuln soak
+.PHONY: try tests debug predict measure check anki tools ci check-repo fmt vet lint build tooltest grade test race claims mdcheck labs store-crash vuln next soak
 
 # Tool versions are pinned here and nowhere else. CI installs them with
 # `make tools`. They are not `tool` directives in go.mod, because golangci-lint
@@ -53,7 +54,7 @@ tooltest:
 
 # Never from the cache: some of these tests depend on the compiler and runtime.
 claims:
-	go test -count=1 ./internal/claims/
+	go test -count=1 ./internal/claims/ ./interview/answers/code-review/proof
 
 vet:
 	go vet ./...
@@ -104,7 +105,14 @@ vuln:
 	@test -x $(TOOLS)/govulncheck || { echo "govulncheck is not installed; run: make tools"; exit 1; }
 	$(TOOLS)/govulncheck ./...
 
-# CI runs these two at the same time, each on a machine of its own.
-ci: check-repo grade
+# The go command downloads the version by itself. Without lint: the pinned linter does not know
+# the new version yet.
+NEXT ?= $(shell curl -fsSL 'https://go.dev/dl/?mode=json&include=all' | sed -n 's/.*"version": "\(go[^"]*\)".*/\1/p' | head -1)
+next:
+	@test -n "$(NEXT)" || { echo "cannot find out the newest version; run: make next NEXT=go1.28rc1"; exit 1; }
+	GOTOOLCHAIN=$(NEXT) $(MAKE) vet build tooltest claims mdcheck labs grade store-crash
+
+# CI runs these at the same time, each on a machine of its own.
+ci: check-repo grade store-crash
 
 check-repo: fmt vet lint build tooltest claims mdcheck labs
