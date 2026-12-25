@@ -71,6 +71,7 @@ type world struct {
 	fs    *faultfs.FS
 	rng   *rand.Rand
 	store Store
+	dead  []Store // from earlier lives, not closed
 	keys  map[string]*expectation
 	last  int // the last value that was written; every value is different
 }
@@ -83,6 +84,14 @@ func (r Run) Do() error {
 	for i := range keyCount {
 		w.keys[fmt.Sprintf("k%d", i)] = new(expectation)
 	}
+	// A process that was killed has no goroutines, but here they are still there. They can
+	// do no harm, because their files are dead. At the end, get rid of them.
+	defer func() {
+		w.fs.Kill()
+		for _, s := range w.dead {
+			_ = s.Close()
+		}
+	}()
 	for life := range r.Lives {
 		if err := w.live(r, life); err != nil {
 			return fmt.Errorf("seed %d, cut %d, %d, life %d: %w", r.Seed, r.Cut, r.CutOpen, life+1, err)
@@ -123,6 +132,7 @@ func (w *world) live(r Run, life int) error {
 		}
 	}
 	if r.CutOpen > 0 && life == 0 {
+		w.bury()
 		w.fs.Kill()
 		w.fs.CutAt(r.CutOpen)
 		if s, err := r.Open(w.fs); err == nil {
@@ -131,7 +141,7 @@ func (w *world) live(r Run, life int) error {
 				return err
 			}
 		}
-		w.store = nil
+		w.bury()
 		w.fs.PowerLoss()
 		return nil
 	}
@@ -162,11 +172,18 @@ func (w *world) end() {
 	if w.store != nil && w.rng.IntN(3) == 0 {
 		_ = w.store.Close()
 	}
-	w.store = nil
+	w.bury()
 	if w.rng.IntN(3) == 0 {
 		w.fs.Kill()
 	} else {
 		w.fs.PowerLoss()
+	}
+}
+
+func (w *world) bury() {
+	if w.store != nil {
+		w.dead = append(w.dead, w.store)
+		w.store = nil
 	}
 }
 

@@ -10,7 +10,7 @@ import (
 // The tree is a treap: ordered by key from left to right, and by priority from top to
 // bottom. The priority is a hash of the key, so the shape depends on the set of keys and
 // not on the order in which they came. It has a depth of about 2 ln n, so a write
-// replaces some 30 nodes in a tree with a million keys.
+// replaces some 26 nodes in a tree with a million keys.
 type node struct {
 	key         string
 	item        Item

@@ -505,6 +505,8 @@ func TestShutdownUnderLoad(t *testing.T) {
 		var wg sync.WaitGroup
 		for i := range clients {
 			c := f.dial(t)
+			c.send(encode("PING")) // whoever is not accepted yet when the listener closes gets a reset
+			c.want("+PONG")
 			wg.Go(func() { // sends more than anybody can execute
 				batch := strings.Repeat(encode("SET", strconv.Itoa(i), "v"), 200)
 				for {
@@ -545,6 +547,42 @@ func TestShutdownUnderLoad(t *testing.T) {
 		if _, err := net.Dial("tcp", f.addr); err == nil {
 			t.Error("the listener is still open after Shutdown")
 		}
+	}
+}
+
+// A client reads a large reply slowly, and still sends commands. When the shutdown begins, a
+// part of the reply is in the buffers of the kernel. If the connection is closed now, the next
+// command that arrives makes the kernel throw that part away.
+func TestShutdownWithASlowReader(t *testing.T) {
+	f := start(t, testConfig())
+	c := f.dial(t)
+	big := strings.Repeat("v", 1_000_000)
+	c.send(encode("SET", "big", big))
+	c.want("+OK")
+	c.send(strings.Repeat(encode("GET", "big"), 3))
+	time.Sleep(50 * time.Millisecond)
+	done := make(chan error, 1)
+	go func() { done <- f.Shutdown(context.Background()) }()
+	got := 0
+	buf := make([]byte, 16<<10)
+	for {
+		n, err := c.r.Read(buf)
+		got += n
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("after %d bytes: %v", got, err)
+		}
+		time.Sleep(5 * time.Millisecond) // about 1 s for all
+		_, _ = io.WriteString(c, encode("PING"))
+	}
+	if want := 3 * len("$1000000\r\n\r\n"+big); got < want {
+		t.Errorf("the client got %d bytes; the three replies have %d", got, want)
+	}
+	_ = c.Close()
+	if err := <-done; err != nil {
+		t.Error(err)
 	}
 }
 

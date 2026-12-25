@@ -1,0 +1,8 @@
+{
+  "dir": "../../m2-server",
+  "replace": {
+    ".": "../solution/m5-performance/m2-server",
+    "../m1-core": "../solution/m1-core"
+  },
+  "timeout": "60s"
+}

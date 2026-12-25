@@ -1,0 +1,59 @@
+{
+  "replace": {
+    "../../m1-core": "../../solution/m1-core",
+    "../../m2-server": "../../solution/m5-performance/m2-server",
+    "../../m3-durability": "../../solution/m5-performance/m3-durability"
+  },
+  "exclusive": true,
+  "mutants": [
+    {
+      "name": "one-sync-per-write",
+      "file": "../../solution/m5-performance/m3-durability/store.go",
+      "old": "maxBatch      = 512",
+      "new": "maxBatch      = 1",
+      "why": "writes that come at the same time do not share anything"
+    },
+    {
+      "name": "waits-for-company",
+      "file": "../../solution/m5-performance/m3-durability/store.go",
+      "old": "\t\tcase r = <-s.requests:\n\t\tdefault:\n\t\t\treturn nil\n",
+      "new": "\t\tcase r = <-s.requests:\n\t\tcase <-time.After(5 * time.Millisecond):\n\t\t\treturn nil\n",
+      "why": "a single client waits for others who never come"
+    },
+    {
+      "name": "batch-sees-the-past",
+      "file": "../../solution/m5-performance/m3-durability/store.go",
+      "old": "\tif !ok {\n\t\treturn mem.Get(key)\n\t}\n\tif r.op == opDelete",
+      "new": "\tif !ok || r.key == key {\n\t\treturn mem.Get(key)\n\t}\n\tif r.op == opDelete",
+      "why": "two swaps in one batch both see the old value, and both succeed"
+    },
+    {
+      "name": "answers-from-a-failed-batch",
+      "file": "../../solution/m5-performance/m3-durability/store.go",
+      "old": "\t\tif err != nil {\n\t\t\tr.ok, r.err = false, err\n\t\t}\n",
+      "new": "\t\tif err != nil && (r.ok || r.kind == set) {\n\t\t\tr.ok, r.err = false, err\n\t\t}\n",
+      "why": "a client learns about a write that never happened"
+    },
+    {
+      "name": "read-overtakes-write",
+      "file": "../../solution/m5-performance/m2-server/commands.go",
+      "old": "\tif name != \"SET\" || len(",
+      "new": "\tif len(",
+      "why": "GET does not see the SET before it in the same pipeline, and is answered first"
+    },
+    {
+      "name": "ok-without-waiting",
+      "file": "../../solution/m5-performance/m2-server/server.go",
+      "old": "\t\tif err := wait(); err != nil {\n",
+      "new": "\t\tgo func() { _ = wait() }()\n\t\tif err := error(nil); err != nil {\n",
+      "why": "the client is told OK before anybody knows"
+    },
+    {
+      "name": "nonsense-hides-replies",
+      "file": "../../solution/m5-performance/m2-server/server.go",
+      "old": "\t\tif err != nil {\n\t\t\tc.settle()\n\t\t}\n\t\tif bad",
+      "new": "\t\tif bad",
+      "why": "writes before a protocol error are executed and never answered"
+    }
+  ]
+}

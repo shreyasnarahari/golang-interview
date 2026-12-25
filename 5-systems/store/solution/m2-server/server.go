@@ -243,17 +243,22 @@ func (c *conn) serve() {
 	_ = c.w.Flush()
 }
 
-// linger is how long a connection that we end may take to say goodbye.
-const linger = 250 * time.Millisecond
+// silence is after how long we believe that a client has nothing on its way to us.
+const silence = 250 * time.Millisecond
 
-// close ends the connection without losing the replies that are on their way. If there is
-// input that nobody has read, Close alone makes the kernel send a reset, and the client's
-// kernel then throws away what the client has not read yet. So say that nothing more will
-// come, and drop the input until the client closes its side.
+// close ends the connection without losing replies. What we have written may still be in the
+// kernel, because the client reads slowly. If the kernel gets input for a socket that is
+// closed, it sends a reset, and throws those replies away. So say that nothing more will come,
+// and drop the input until the client closes its side. One that is silent cannot cause a
+// reset, so nobody has to wait for it. One that is still sending gets as much time as for
+// taking a reply.
 func (c *conn) close() {
 	if half, ok := c.nc.(interface{ CloseWrite() error }); ok && half.CloseWrite() == nil {
-		_ = c.nc.SetReadDeadline(time.Now().Add(linger))
-		_, _ = io.Copy(io.Discard, c.nc)
+		_ = c.nc.SetReadDeadline(time.Now().Add(silence))
+		if n, err := c.nc.Read(make([]byte, 4<<10)); n > 0 && err == nil {
+			_ = c.nc.SetReadDeadline(time.Now().Add(c.srv.cfg.WriteTimeout))
+			_, _ = io.Copy(io.Discard, c.nc)
+		}
 	}
 	_ = c.nc.Close()
 }

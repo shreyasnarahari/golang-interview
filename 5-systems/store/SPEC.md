@@ -47,7 +47,7 @@ Names of commands and options may be in lower case. A command can also come as o
 5. Beyond the limit, new clients are refused with an error, and the others notice nothing.
 6. An error from `Accept` that passes does not end the server.
 
-**What will be tried:** a fuzzer. Lengths of two billion. Clients that never send the end of a line, send one byte at a time, ask for gigabytes and do not read, or send half a command and wait. A shutdown while ten clients send without a pause, with a count of what was executed and what was answered. A process without file descriptors.
+**What will be tried:** a fuzzer. Lengths of two billion. Clients that never send the end of a line, send one byte at a time, ask for gigabytes and do not read, or send half a command and wait. A shutdown while ten clients send without a pause, with a count of what was executed and what was answered. A shutdown while a client reads three megabytes slowly. A process without file descriptors.
 
 ## M3. Durability: [`m3-durability/`](m3-durability/store.go)
 

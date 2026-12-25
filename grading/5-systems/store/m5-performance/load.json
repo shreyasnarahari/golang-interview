@@ -1,0 +1,50 @@
+{
+  "replace": {
+    "load.go": "../../solution/m5-performance/load/load.go"
+  },
+  "count": 3,
+  "mutants": [
+    {
+      "name": "waits-for-the-reply",
+      "old": "\t\t\t\tif !sleepUntil(ctx, due) {\n",
+      "new": "\t\t\t\tif now := time.Now(); now.After(due) {\n\t\t\t\t\tdue = now\n\t\t\t\t}\n\t\t\t\tif !sleepUntil(ctx, due) {\n",
+      "why": "a late request is treated as if it had been due when it was sent, so a pause costs one slow request"
+    },
+    {
+      "name": "measures-from-sending",
+      "old": "\t\t\t\terr := do(w)\n",
+      "new": "\t\t\t\tdue = time.Now()\n\t\t\t\terr := do(w)\n",
+      "why": "the time that a request waits for a worker is missing"
+    },
+    {
+      "name": "drops-late-requests",
+      "old": "\t\t\t\tif !sleepUntil(ctx, due) {\n",
+      "new": "\t\t\t\tif time.Since(due) > 100*time.Millisecond {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n\t\t\t\tif !sleepUntil(ctx, due) {\n",
+      "why": "what is too late is left out, and that is where the slow ones are"
+    },
+    {
+      "name": "percentile-rounds-down",
+      "old": "math.Ceil(p/",
+      "new": "math.Floor(p/",
+      "why": "the percentile is one rank too low"
+    },
+    {
+      "name": "errors-are-fast-requests",
+      "old": "\t\t\t\tif err == nil {\n",
+      "new": "\t\t\t\tif err == nil || i >= 0 {\n",
+      "why": "a request that fails at once improves the latency"
+    },
+    {
+      "name": "stops-at-an-error",
+      "old": "\t\t\t\tsent++\n",
+      "new": "\t\t\t\tsent++\n\t\t\t\tif err != nil {\n\t\t\t\t\tbreak\n\t\t\t\t}\n",
+      "why": "a worker gives up after its first error"
+    },
+    {
+      "name": "one-worker",
+      "old": "\t\twg.Go(func() {\n",
+      "new": "\t\tif w > 0 {\n\t\t\tbreak\n\t\t}\n\t\twg.Go(func() {\n",
+      "why": "only one request is in progress at a time"
+    }
+  ]
+}

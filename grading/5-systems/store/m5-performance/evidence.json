@@ -1,0 +1,10 @@
+{
+  "dir": "../../m4-failure/evidence",
+  "replace": {
+    "evidence_test.go": "../../solution/m4-failure/evidence/evidence_test.go",
+    "../../m1-core": "../../solution/m1-core",
+    "../../m2-server": "../../solution/m5-performance/m2-server",
+    "../../m3-durability": "../../solution/m5-performance/m3-durability"
+  },
+  "timeout": "60s"
+}

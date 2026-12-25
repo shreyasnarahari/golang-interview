@@ -1,0 +1,31 @@
+{
+  "dir": "../../m3-durability",
+  "replace": {
+    ".": "../solution/m5-performance/m3-durability",
+    "../m1-core": "../solution/m1-core"
+  },
+  "timeout": "60s",
+  "mutants": [
+    {
+      "name": "never-syncs",
+      "file": "../solution/m5-performance/m3-durability/store.go",
+      "old": "\tif err != nil || s.opts.SyncEvery > 0 {\n",
+      "new": "\tif err != nil || s.opts.SyncEvery >= 0 {\n",
+      "why": "the fastest log is one that nobody syncs"
+    },
+    {
+      "name": "visible-too-early",
+      "file": "../solution/m5-performance/m3-durability/store.go",
+      "old": "\tb.changed[r.key] = rec\n",
+      "new": "\tb.changed[r.key] = rec\n\trec.apply(mem)\n",
+      "why": "others read a value before it is durable"
+    },
+    {
+      "name": "snapshot-overtakes-writes",
+      "file": "../solution/m5-performance/m3-durability/store.go",
+      "old": "\tif err := s.sync(); err != nil {\n\t\treturn 0, nil, err\n\t}\n\tn := s.log.next\n",
+      "new": "\tn := s.log.next - 1\n",
+      "why": "the new log begins with a number that is taken"
+    }
+  ]
+}
