@@ -1,0 +1,44 @@
+{
+  "replace": {
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "count": 3,
+  "mutants": [
+    {
+      "name": "needs-a-constructor",
+      "old": "\tif t.counts == nil { // the price of a useful zero value: one comparison\n\t\tt.counts = make(map[string]int)\n\t}\n",
+      "new": "",
+      "why": "the zero value panics at the first Add"
+    },
+    {
+      "name": "nil-panics",
+      "old": "\tif t == nil {\n\t\treturn 0\n\t}\n",
+      "new": "",
+      "why": "a nil Tally cannot be read"
+    },
+    {
+      "name": "loop-holds-the-lock",
+      "old": "\t\tcounts := maps.Clone(t.counts) // never call foreign code while holding a lock\n\t\tt.mu.Unlock()\n",
+      "new": "\t\tcounts := t.counts\n\t\tdefer t.mu.Unlock()\n",
+      "why": "the body of the loop cannot use the Tally"
+    },
+    {
+      "name": "zero-means-zero",
+      "old": "\tif o.Retries != nil {\n",
+      "new": "\tif o.Retries != nil && *o.Retries != 0 {\n",
+      "why": "a caller cannot say that there must be no retries"
+    },
+    {
+      "name": "negative-goes-through",
+      "old": "r.Timeout = max(o.Timeout, 0)",
+      "new": "r.Timeout = o.Timeout",
+      "why": "a negative timeout ends every request at once"
+    },
+    {
+      "name": "changes-the-callers-map",
+      "old": "Header: maps.Clone(o.Header)}",
+      "new": "Header: o.Header}",
+      "why": "the caller finds a User-Agent in their own map"
+    }
+  ]
+}

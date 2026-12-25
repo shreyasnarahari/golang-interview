@@ -1,0 +1,25 @@
+{
+  "replace": {
+    "queue.go": "../../solution/drill/queue/queue.go"
+  },
+  "mutants": [
+    {
+      "name": "embedded-mutex",
+      "old": "\tmu    sync.Mutex\n\tring  []T\n",
+      "new": "\tsync.Mutex\n\tmu    sync.Mutex\n\tring  []T\n",
+      "why": "every client can take the lock"
+    },
+    {
+      "name": "snapshot-is-the-ring",
+      "old": "\tall := make([]T, 0, q.count)\n",
+      "new": "\tif q.head+q.count <= len(q.ring) {\n\t\treturn q.ring[q.head : q.head+q.count]\n\t}\n\tall := make([]T, 0, q.count)\n",
+      "why": "a client that changes the snapshot changes the queue"
+    },
+    {
+      "name": "snapshot-without-lock",
+      "old": "func (q *Queue[T]) Snapshot() []T {\n\tq.mu.Lock()\n\tdefer q.mu.Unlock()\n",
+      "new": "func (q *Queue[T]) Snapshot() []T {\n",
+      "why": "a Push at the same time is a data race"
+    }
+  ]
+}

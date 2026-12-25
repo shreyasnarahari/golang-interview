@@ -1,0 +1,74 @@
+{
+  "replace": {
+    "notify.go": "../solution/build/notify.go"
+  },
+  "count": 3,
+  "mutants": [
+    {
+      "name": "notify-wraps",
+      "old": "\t\treturn e.Err // some clients compare with ==\n",
+      "new": "\t\treturn e\n",
+      "why": "old clients that compare with == do not find their error any more"
+    },
+    {
+      "name": "new-tries-again",
+      "old": "\treturn NewWithOptions(s, Options{})\n",
+      "new": "\treturn NewWithOptions(s, Options{Retries: 2})\n",
+      "why": "old clients suddenly send twice"
+    },
+    {
+      "name": "ignores-the-context",
+      "old": "\tif ctx.Done() == nil { // never ends, so there is no need for a goroutine\n",
+      "new": "\tif ctx.Done() != nil || true {\n",
+      "why": "a Sender that hangs keeps its caller for ever"
+    },
+    {
+      "name": "leaves-a-goroutine",
+      "old": "\tresult := make(chan error, 1) // nobody may be there any more to receive it\n",
+      "new": "\tresult := make(chan error)\n",
+      "why": "the goroutine of an abandoned Send never ends"
+    },
+    {
+      "name": "asks-the-wrong-method",
+      "old": "\tif s, ok := n.sender.(ContextSender); ok {\n",
+      "new": "\tif s, ok := n.sender.(ContextSender); ok && ctx.Done() == nil {\n",
+      "why": "a ContextSender does not get the context"
+    },
+    {
+      "name": "rejected-is-repeated",
+      "old": "errors.Is(err, ErrRejected) || ",
+      "new": "err == ErrRejected || ",
+      "why": "a rejection inside of another error is tried again"
+    },
+    {
+      "name": "pause-ignores-the-context",
+      "old": "\t\tcase <-ctx.Done():\n\t\tcase <-time.After(n.options.Backoff):\n",
+      "new": "\t\tcase <-time.After(n.options.Backoff):\n",
+      "why": "a context that ends during a pause is noticed after it"
+    },
+    {
+      "name": "hides-the-cause",
+      "old": "func (e *Error) Unwrap() error { return e.Err }\n",
+      "new": "",
+      "why": "errors.Is does not find ErrRejected"
+    },
+    {
+      "name": "counts-with-a-race",
+      "old": "\t\tn.sent.Add(1)\n",
+      "new": "\t\tn.sent.Store(n.sent.Load() + 1)\n",
+      "why": "two goroutines count one message"
+    },
+    {
+      "name": "one-attempt-too-many",
+      "old": "attempts > n.options.Retries",
+      "new": "attempts > n.options.Retries+1",
+      "why": "zero options send twice"
+    },
+    {
+      "name": "sends-after-the-end",
+      "old": "\t\tif ctx.Err() != nil {\n\t\t\treturn &Error{to, attempts, context.Cause(ctx)}\n\t\t}\n\t\terr := n.send(ctx, m)\n",
+      "new": "\t\terr := n.send(ctx, m)\n",
+      "why": "a message goes out although the context has ended before"
+    }
+  ]
+}

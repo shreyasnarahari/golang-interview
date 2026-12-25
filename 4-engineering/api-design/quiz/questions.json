@@ -1,0 +1,148 @@
+{
+  "pass": 13,
+  "questions": [
+    {
+      "id": "method-on-struct",
+      "ask": "You add a method Close to the struct Client. A stranger's struct embeds *Client and their own *Pool, which has a Close too, and calls s.Close(). Does it still compile?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "method-on-interface",
+      "ask": "You add a method to the interface Sender. A stranger has a type that implements it, and passes a value to your function.",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "field-unkeyed",
+      "ask": "You add a field to the struct Point. A stranger writes lib.Point{1, 2}.",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "field-keyed",
+      "ask": "The same, but they write lib.Point{X: 1, Y: 2}.",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "field-comparable",
+      "ask": "You add a field of type []string to the struct Point. A stranger has a map[lib.Point]bool.",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "variadic-call",
+      "ask": "func New(s Sender) becomes func New(s Sender, opts ...Option). A stranger calls lib.New(s).",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "variadic-value",
+      "ask": "The same change. A stranger has a variable of type func(lib.Sender) *lib.Client, and assigns lib.New to it.",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "wider-parameter",
+      "ask": "func Read(f *os.File) becomes func Read(r io.Reader). A stranger calls lib.Read(os.Stdin).",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "concrete-result",
+      "ask": "func Open() io.Reader becomes func Open() *lib.File. A stranger writes r := lib.Open(), and later r = strings.NewReader(\"\").",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "type-parameter",
+      "ask": "func Max(a, b int) int becomes func Max[T cmp.Ordered](a, b T) T. A stranger writes f := lib.Max.",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "constant-in-the-middle",
+      "ask": "You insert a constant into the middle of a list with iota. A stranger has written the number of a later one into a file, and compares it with lib.Done after your change. Does it still match?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "flaw-scanner",
+      "ask": "type Scanner struct{...}; func (s *Scanner) Next() bool; func (s *Scanner) Text() string. Next returns false at the end, and also when the disk fails.",
+      "choices": [
+        "hides an error",
+        "shares its memory",
+        "can be called in a wrong order",
+        "leaves open who may use it at the same time",
+        "asks for more than it needs"
+      ]
+    },
+    {
+      "id": "flaw-buffer",
+      "ask": "// Bytes returns the encoded message.\nfunc (e *Encoder) Bytes() []byte { return e.buf }. The next Encode writes into e.buf again.",
+      "choices": [
+        "hides an error",
+        "shares its memory",
+        "can be called in a wrong order",
+        "leaves open who may use it at the same time",
+        "asks for more than it needs"
+      ]
+    },
+    {
+      "id": "flaw-init",
+      "ask": "func NewServer() *Server; func (s *Server) SetStore(Store); func (s *Server) Start(). Without SetStore, the first request panics.",
+      "choices": [
+        "hides an error",
+        "shares its memory",
+        "can be called in a wrong order",
+        "leaves open who may use it at the same time",
+        "asks for more than it needs"
+      ]
+    },
+    {
+      "id": "flaw-registry",
+      "ask": "type Registry struct { M map[string]Handler }; func (r *Registry) Lookup(name string) Handler. The documentation has one line: Lookup returns the handler of name.",
+      "choices": [
+        "hides an error",
+        "shares its memory",
+        "can be called in a wrong order",
+        "leaves open who may use it at the same time",
+        "asks for more than it needs"
+      ]
+    },
+    {
+      "id": "flaw-save",
+      "ask": "func SaveReport(f *os.File, r Report) error. It calls f.Write, and nothing else.",
+      "choices": [
+        "hides an error",
+        "shares its memory",
+        "can be called in a wrong order",
+        "leaves open who may use it at the same time",
+        "asks for more than it needs"
+      ]
+    }
+  ]
+}
