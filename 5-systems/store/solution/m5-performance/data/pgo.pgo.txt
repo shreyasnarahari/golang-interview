@@ -1,0 +1,20 @@
+BenchmarkMax/conns=64/pipeline=32 1 450491 commands/s
+BenchmarkLoad/rate=20000/conns=64/pipeline=32 1 459157200 p50-ns 926251700 p99-ns 435754 commands/s
+BenchmarkMax/conns=64/pipeline=32 1 460904 commands/s
+BenchmarkLoad/rate=20000/conns=64/pipeline=32 1 499167506 p50-ns 1032816913 p99-ns 420676 commands/s
+BenchmarkMax/conns=64/pipeline=32 1 460337 commands/s
+BenchmarkLoad/rate=20000/conns=64/pipeline=32 1 544883499 p50-ns 1054111203 p99-ns 417281 commands/s
+BenchmarkMax/conns=64/pipeline=32 1 430688 commands/s
+BenchmarkLoad/rate=20000/conns=64/pipeline=32 1 494501806 p50-ns 1011311113 p99-ns 423065 commands/s
+BenchmarkMax/conns=64/pipeline=32 1 458015 commands/s
+BenchmarkLoad/rate=20000/conns=64/pipeline=32 1 737773505 p50-ns 1254317898 p99-ns 391933 commands/s
+BenchmarkMax/conns=64/pipeline=32 1 458727 commands/s
+BenchmarkLoad/rate=20000/conns=64/pipeline=32 1 615315619 p50-ns 1155772237 p99-ns 404183 commands/s
+BenchmarkMax/conns=64/pipeline=32 1 462003 commands/s
+BenchmarkLoad/rate=20000/conns=64/pipeline=32 1 530313088 p50-ns 1030884674 p99-ns 421341 commands/s
+BenchmarkMax/conns=64/pipeline=32 1 451467 commands/s
+BenchmarkLoad/rate=20000/conns=64/pipeline=32 1 518483702 p50-ns 1059083404 p99-ns 416656 commands/s
+BenchmarkMax/conns=64/pipeline=32 1 458746 commands/s
+BenchmarkLoad/rate=20000/conns=64/pipeline=32 1 576043897 p50-ns 1101860198 p99-ns 410416 commands/s
+BenchmarkMax/conns=64/pipeline=32 1 451148 commands/s
+BenchmarkLoad/rate=20000/conns=64/pipeline=32 1 519697404 p50-ns 1277708608 p99-ns 388503 commands/s

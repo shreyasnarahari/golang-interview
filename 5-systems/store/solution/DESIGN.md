@@ -30,9 +30,11 @@ These are the decisions of the reference solution. Others are possible. What cou
 
 ### D5. Say goodbye before closing (M2)
 
-**Decision:** To end a connection, close only our direction, drop the input for up to 250 ms, and then close.
-**Rejected:** `Close` alone. If there is unread input, the kernel sends a reset, and the client's kernel throws away replies that the client has not read yet. Then commands were executed, answered, and nobody knows.
-**Costs:** A shutdown takes up to 250 ms longer when a client does not close its side.
+**Decision:** To end a connection, close only our direction. If nothing comes from the client within 250 ms, close. If something does come, drop it until the client closes its side, for at most `WriteTimeout`.
+**Rejected:** `Close` alone. What was written may still be in the send buffer of the kernel. If input arrives for a socket that is closed, the kernel sends a reset and throws the buffer away. Then commands were executed, answered, and the client never knows.
+**Also rejected:** 250 ms altogether, which was the first version. It passed every test until one had a client that reads a reply of 3 MB slowly, and goes on sending. That client got 1.6 MB, each time.
+**Costs:** A shutdown takes 250 ms longer when a silent client does not close its side, and up to `WriteTimeout` if one goes on sending and never does. The context of `Shutdown` limits both.
+**How it was found:** by mistake. A test failed on a busy machine, with resets, and I took this for the reason. It was not: the test had clients that were not accepted yet when the listener closed. Only the attempt to *show* the supposed mistake led to the real one.
 
 ### D6. The most memory for one client (M2)
 

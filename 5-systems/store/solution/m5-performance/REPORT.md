@@ -48,9 +48,16 @@ Load/rate=400/conns=64/pipeline=1   2.283m ± 1%   2.336m ± 1%  +2.32% (p=0.000
 Load/rate=400/conns=64/pipeline=1   3.424m ± 14%   3.506m ± 14%  ~ (p=0.481 n=10)
 ```
 
-28 times the throughput, and the same p99 at the same rate.
+28 times the throughput at the limit, and the same p99 at the same rate.
 
-@GATE@
+**The gate** asks for twice the throughput at the same p99. For that, look for the highest rate at which the p99 stays below a budget. With 6.5 ms (10 samples each):
+
+| | Highest rate | p99 there | And beyond |
+|---|---|---|---|
+| before | 550 per second | 4.6 ms ± 22% | 78 ms at 600 |
+| after | 8,000 per second | 5.8 ms ± 10% | 94 ms at 12,000 |
+
+That is 14.5 times as much. But the p99 is not *equal*: it is 25% higher, and between 1,000 and 8,000 per second it stays at 5.3 to 5.8 ms. The reason is in the design. A write that arrives during a sync waits for the end of that one, and then for its own. Whoever needs the 4 ms of an idle store has to stay below 500 per second, as before.
 
 **What it costs:** a single client is 2% slower, because two goroutines have to be woken for each write: 571 against 558 writes per second (p = 0.014, n = 10). The p50 at a low rate is 2% higher for the same reason. I had expected no difference.
 
@@ -66,7 +73,13 @@ Load/rate=400/conns=64/pipeline=1   3.424m ± 14%   3.506m ± 14%  ~ (p=0.481 n=
 
 **Result:**
 
-@PIPE@
+```
+                         │  base.txt  │                 gc.txt                 │                  pl.txt                  │
+                         │ commands/s │  commands/s   vs base                  │  commands/s    vs base                   │
+Max/conns=64/pipeline=16   621.5 ± 2%   17183.0 ± 4%  +2664.76% (p=0.000 n=10)   123433.0 ± 8%  +19760.50% (p=0.000 n=10)
+```
+
+With improvement 1 alone, a pipeline of 16 is no faster than single commands (17,183 against 16,467). With both, it is 7.2 times as fast. The hypothesis said 16 times. The rest is lost because the rounds take longer: 1,024 writes have to be read, encoded, applied and answered in each.
 
 **What it costs:** a second method in the interface between the server and the store, and memory for the writes that are on their way.
 
