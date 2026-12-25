@@ -20,6 +20,10 @@ linters:
       - path: (exercises|drill|build|capstones/[^/]+|m[1-5]-[a-z]+(/[a-z]+)?)/[^/]+_test\.go
         linters: [staticcheck]
         text: "SA40(06|08|17):"
+      # A solution compiles against the stubs of the milestones before it.
+      - path: 5-systems/.*solution/
+        linters: [staticcheck]
+        text: "SA40(06|08|17):"
       # A measurement allocates things that nobody reads, and drops them on purpose.
       - path: /lab/(measure|grid)/
         linters: [unused, ineffassign]

@@ -1,0 +1,100 @@
+{
+  "replace": {
+    ".": "../solution/m2-server",
+    "../m1-core": "../solution/m1-core"
+  },
+  "timeout": "60s",
+  "mutants": [
+    {
+      "name": "unbounded-bulk-length",
+      "file": "../solution/m2-server/resp.go",
+      "old": "if left -= minArg; err != nil || size < 0 || size > left {",
+      "new": "if err != nil || size < 0 {",
+      "why": "a client can announce, and send, an argument of any length"
+    },
+    {
+      "name": "allocates-announcements",
+      "file": "../solution/m2-server/resp.go",
+      "old": "\tif size <= r.Size() {\n\t\tb.Grow(size)\n\t}\n",
+      "new": "\tb.Grow(size)\n",
+      "why": "memory is allocated for bytes that never come"
+    },
+    {
+      "name": "line-breaks-in-errors",
+      "file": "../solution/m2-server/resp.go",
+      "old": "oneLine.Replace(fmt.Sprintf(format, args...))",
+      "new": "fmt.Sprintf(format, args...)",
+      "why": "text from a client or a backend can end the line and begin a reply of its own"
+    },
+    {
+      "name": "no-write-deadline",
+      "file": "../solution/m2-server/server.go",
+      "old": "\tif err := w.nc.SetWriteDeadline(time.Now().Add(w.limit)); err != nil {\n\t\treturn 0, err\n\t}\n",
+      "new": "",
+      "why": "a client that does not read keeps its connection for ever"
+    },
+    {
+      "name": "deadline-for-every-read",
+      "file": "../solution/m2-server/server.go",
+      "old": "\treturn r.c.nc.Read(b)\n",
+      "new": "\tr.c.allowReading()\n\treturn r.c.nc.Read(b)\n",
+      "why": "a client that sends a byte now and then keeps its connection for ever"
+    },
+    {
+      "name": "ok-after-an-error",
+      "file": "../solution/m2-server/commands.go",
+      "old": "\tif err := c.srv.backend.Set(args[0], it); err != nil {\n\t\tc.w.error(\"%v\", err)\n\t\treturn\n\t}\n",
+      "new": "\t_ = c.srv.backend.Set(args[0], it)\n",
+      "why": "the client is told OK although the write has failed"
+    },
+    {
+      "name": "drain-skipped",
+      "file": "../solution/m2-server/server.go",
+      "old": "\t\tc.stopReading()\n",
+      "new": "\t\t_ = c.nc.Close()\n",
+      "why": "Shutdown closes connections while their commands are executed"
+    },
+    {
+      "name": "forgets-what-has-arrived",
+      "file": "../solution/m2-server/server.go",
+      "old": "\t\tif len(args) > 0 && !c.execute(args) {\n\t\t\tbreak\n\t\t}\n",
+      "new": "\t\tif len(args) > 0 && !c.execute(args) {\n\t\t\tbreak\n\t\t}\n\t\tselect {\n\t\tcase <-c.srv.quit:\n\t\t\t_ = c.w.Flush()\n\t\t\treturn\n\t\tdefault:\n\t\t}\n",
+      "why": "Shutdown drops commands that the connection has received completely"
+    },
+    {
+      "name": "close-resets",
+      "file": "../solution/m2-server/server.go",
+      "old": "\t\t\tc.close()\n",
+      "new": "\t\t\t_ = c.nc.Close()\n",
+      "why": "a close with unread input resets the connection, and replies on their way are lost"
+    },
+    {
+      "name": "replies-wait-for-the-rest",
+      "file": "../solution/m2-server/server.go",
+      "old": "\tif err := r.c.w.Flush(); err != nil {\n\t\treturn 0, err\n\t}\n",
+      "new": "\tif r.c.r.Buffered() == 0 {\n\t\tif err := r.c.w.Flush(); err != nil {\n\t\t\treturn 0, err\n\t\t}\n\t}\n",
+      "why": "after half a command, the replies to those before it stay in the buffer"
+    },
+    {
+      "name": "no-connection-limit",
+      "file": "../solution/m2-server/server.go",
+      "old": "if len(s.conns) >= s.cfg.MaxConns {",
+      "new": "if len(s.conns) < 0 {",
+      "why": "everybody gets in"
+    },
+    {
+      "name": "accept-loop-ends",
+      "file": "../solution/m2-server/server.go",
+      "old": "\t\tif errors.Is(err, net.ErrClosed) {\n",
+      "new": "\t\tif err != nil {\n",
+      "why": "one failed Accept ends the server"
+    },
+    {
+      "name": "accept-loop-spins",
+      "file": "../solution/m2-server/server.go",
+      "old": "\t\tcase <-time.After(pause):\n",
+      "new": "\t\tcase <-time.After(0):\n",
+      "why": "while there are no file descriptors, the loop takes all of a CPU"
+    }
+  ]
+}

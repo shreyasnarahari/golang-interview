@@ -1,0 +1,259 @@
+// Package server is the reference solution of milestone 2.
+//
+// Every connection has one goroutine, which reads a command, executes it, and writes the
+// reply into a buffer. The buffer is sent when it is full and before the connection waits
+// for input. So a pipeline of a hundred commands does not cost a hundred packets, and
+// nobody ever waits for a reply that lies in the buffer.
+package server
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"io"
+	"iter"
+	"net"
+	"sync"
+	"time"
+
+	core "golang-interview/5-systems/store/m1-core"
+)
+
+// Backend is what the server needs from a store. An error means that the write did not
+// happen, as far as the store knows.
+type Backend interface {
+	Get(key string) (core.Item, bool)
+	Set(key string, it core.Item) error
+	Delete(key string) (bool, error)
+	CompareAndSwap(key, old, new string) (bool, error)
+	Range(from, to string) iter.Seq2[string, core.Item]
+	Len() int
+}
+
+// Config has the limits of a server. All of them must be positive.
+type Config struct {
+	MaxConns     int           // clients at the same time
+	MaxCommand   int           // bytes of one command, with everything that belongs to it
+	IdleTimeout  time.Duration // for a client to send its next command completely
+	WriteTimeout time.Duration // for a client to take what is written to it
+}
+
+// DefaultConfig returns limits that suit a small machine.
+func DefaultConfig() Config {
+	return Config{MaxConns: 1000, MaxCommand: 1 << 20, IdleTimeout: 5 * time.Minute, WriteTimeout: 10 * time.Second}
+}
+
+// Server serves one Backend.
+type Server struct {
+	backend Backend
+	cfg     Config
+
+	mu       sync.Mutex
+	listener net.Listener
+	conns    map[*conn]bool
+	stopping bool
+
+	done sync.WaitGroup // one for every connection
+	quit chan struct{}  // closed when stopping is set
+}
+
+// New returns a Server for b.
+func New(b Backend, cfg Config) *Server {
+	return &Server{backend: b, cfg: cfg, conns: make(map[*conn]bool), quit: make(chan struct{})}
+}
+
+// Serve accepts clients on ln until Shutdown is called, and then returns nil. If ln is
+// closed by somebody else, it returns that error. It is called once.
+func (s *Server) Serve(ln net.Listener) error {
+	s.mu.Lock()
+	s.listener = ln
+	if s.stopping {
+		s.mu.Unlock()
+		return ln.Close()
+	}
+	s.mu.Unlock()
+
+	const shortest, longest = 5 * time.Millisecond, time.Second
+	pause := shortest
+	for {
+		nc, err := ln.Accept()
+		if err == nil {
+			pause = shortest
+			s.admit(nc)
+			continue
+		}
+		select {
+		case <-s.quit:
+			return nil
+		default:
+		}
+		if errors.Is(err, net.ErrClosed) {
+			return err
+		}
+		// Usually the process has no file descriptor left. That passes when clients go.
+		select {
+		case <-s.quit:
+			return nil
+		case <-time.After(pause):
+			pause = min(2*pause, longest)
+		}
+	}
+}
+
+// admit starts to serve a client, or turns it away.
+func (s *Server) admit(nc net.Conn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopping {
+		_ = nc.Close()
+		return
+	}
+	if len(s.conns) >= s.cfg.MaxConns {
+		// The buffer of a new socket has room for one line, so this does not block for
+		// long. The deadline is for the case that it does.
+		_ = nc.SetWriteDeadline(time.Now().Add(10 * time.Millisecond))
+		_, _ = io.WriteString(nc, "-ERR max number of clients reached\r\n")
+		_ = nc.Close()
+		return
+	}
+	c := newConn(s, nc)
+	s.conns[c] = true
+	s.done.Go(func() {
+		defer func() {
+			c.close()
+			s.mu.Lock()
+			delete(s.conns, c)
+			s.mu.Unlock()
+		}()
+		c.serve()
+	})
+}
+
+// Shutdown ends the server in an orderly way. It closes the listener. Commands that a
+// connection has received completely are executed and answered, and then the connection
+// is closed. A client that has nothing to be answered does not delay it.
+//
+// Shutdown returns when all connections are closed. If ctx ends before, it closes the
+// rest and returns the error of ctx.
+func (s *Server) Shutdown(ctx context.Context) error {
+	s.mu.Lock()
+	if !s.stopping {
+		s.stopping = true
+		close(s.quit)
+		if s.listener != nil {
+			_ = s.listener.Close()
+		}
+	}
+	for c := range s.conns {
+		c.stopReading()
+	}
+	s.mu.Unlock()
+
+	drained := make(chan struct{})
+	go func() {
+		s.done.Wait()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+		return nil
+	case <-ctx.Done():
+	}
+	s.mu.Lock()
+	for c := range s.conns {
+		_ = c.nc.Close()
+	}
+	s.mu.Unlock()
+	<-drained
+	return ctx.Err()
+}
+
+// conn is one client.
+type conn struct {
+	srv *Server
+	nc  net.Conn
+	r   *bufio.Reader
+	w   reply
+
+	mu       sync.Mutex // guards the read deadline, which two goroutines set
+	stopping bool
+}
+
+func newConn(s *Server, nc net.Conn) *conn {
+	c := &conn{srv: s, nc: nc}
+	c.r = bufio.NewReaderSize(flushingReader{c}, maxLine)
+	c.w = reply{bufio.NewWriterSize(limitedWriter{nc, s.cfg.WriteTimeout}, 16<<10)}
+	return c
+}
+
+// flushingReader sends all replies before it waits for the client.
+type flushingReader struct{ c *conn }
+
+func (r flushingReader) Read(b []byte) (int, error) {
+	if err := r.c.w.Flush(); err != nil {
+		return 0, err
+	}
+	return r.c.nc.Read(b)
+}
+
+// limitedWriter gives every write to the network a deadline of its own.
+type limitedWriter struct {
+	nc    net.Conn
+	limit time.Duration
+}
+
+func (w limitedWriter) Write(b []byte) (int, error) {
+	if err := w.nc.SetWriteDeadline(time.Now().Add(w.limit)); err != nil {
+		return 0, err
+	}
+	return w.nc.Write(b)
+}
+
+// stopReading makes the connection end as soon as it would have to wait for its client.
+func (c *conn) stopReading() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stopping = true
+	_ = c.nc.SetReadDeadline(time.Unix(1, 0))
+}
+
+// allowReading gives the client time for its next command.
+func (c *conn) allowReading() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.stopping {
+		_ = c.nc.SetReadDeadline(time.Now().Add(c.srv.cfg.IdleTimeout))
+	}
+}
+
+func (c *conn) serve() {
+	for {
+		c.allowReading()
+		args, err := readCommand(c.r, c.srv.cfg.MaxCommand)
+		if bad, ok := errors.AsType[protocolError](err); ok {
+			c.w.error("%s", bad)
+		}
+		if err != nil { // the end of the input, a deadline, or nonsense
+			break
+		}
+		if len(args) > 0 && !c.execute(args) {
+			break
+		}
+	}
+	_ = c.w.Flush()
+}
+
+// linger is how long a connection that we end may take to say goodbye.
+const linger = 250 * time.Millisecond
+
+// close ends the connection without losing the replies that are on their way. If there is
+// input that nobody has read, Close alone makes the kernel send a reset, and the client's
+// kernel then throws away what the client has not read yet. So say that nothing more will
+// come, and drop the input until the client closes its side.
+func (c *conn) close() {
+	if half, ok := c.nc.(interface{ CloseWrite() error }); ok && half.CloseWrite() == nil {
+		_ = c.nc.SetReadDeadline(time.Now().Add(linger))
+		_, _ = io.Copy(io.Discard, c.nc)
+	}
+	_ = c.nc.Close()
+}
