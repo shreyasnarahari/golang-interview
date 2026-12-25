@@ -1,0 +1,37 @@
+{
+  "replace": {
+    "metrics.go": "../../answers/patterns/metrics/metrics.go"
+  },
+  "mutants": [
+    {
+      "name": "order-matters",
+      "old": "\tslices.SortFunc(sorted, func(a, b label) int { return strings.Compare(a.name, b.name) })\n",
+      "new": "\t_ = slices.Sort[[]int]\n",
+      "why": "the same labels in another order are another counter"
+    },
+    {
+      "name": "no-escaping",
+      "old": "escape.Replace(l.value)",
+      "new": "l.value",
+      "why": "two different label sets have the same text"
+    },
+    {
+      "name": "check-then-create",
+      "old": "\tif c := r.series[key]; c != nil {\n\t\treturn c // somebody was faster\n\t}\n",
+      "new": "",
+      "why": "two goroutines create the same counter, and one of them counts into nothing"
+    },
+    {
+      "name": "no-limit",
+      "old": "\tif r.count[name] >= MaxSeries {\n",
+      "new": "\tif r.count[name] < 0 {\n",
+      "why": "a label with a user ID fills the memory"
+    },
+    {
+      "name": "overflow-for-known-ones",
+      "old": "\tif c != nil {\n\t\treturn c // nearly always\n\t}\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif c := r.series[key]; c != nil {\n\t\treturn c // somebody was faster\n\t}\n\tif r.count[name] >= MaxSeries {\n",
+      "new": "\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif c != nil && r.count[name] < MaxSeries {\n\t\treturn c\n\t}\n\tif r.count[name] >= MaxSeries {\n",
+      "why": "after the limit is reached, known counters stop"
+    }
+  ]
+}

@@ -6,25 +6,41 @@ import (
 	"testing"
 )
 
-const bank = "# Topic 08\n\n" +
-	"### Q: What does this do?\n```go\ncase v := <-work:\n\tfmt.Println(v)\n```\n" +
-	"**Frequency**: often\n**Answer**: It `blocks`.\n\n" +
-	"### Q: What is `**T`?\n**Frequency**: rare-senior\n**Answer**: A pointer to a `*T`:\n```go\nvar p **T\n```\n**Follow-ups**: a < b && c?\n"
+const (
+	questions = "# Channels\n\n### 05.01 What does this do?\n\nLevel 1\n\n```go\ncase v := <-work:\n\tfmt.Println(v)\n```\n\n### 05.02 What is `**T`?\n\nLevel 3\n"
+	answers   = "# Channels: answers\n\n### 05.01\n\nIt `blocks`.\n\n### 05.02\n\nA pointer to a `*T`:\n```go\nvar p **T\n```\n"
+)
 
-func TestCodeInTheQuestionIsOnTheFront(t *testing.T) {
-	cards, err := parse(bank)
+func TestParse(t *testing.T) {
+	cards, err := parse("channels", questions, answers)
 	if err != nil || len(cards) != 2 {
 		t.Fatalf("parse = %d cards, %v; want 2", len(cards), err)
 	}
-	if c := cards[0]; !strings.Contains(c.front, "<-work") || strings.Contains(c.back, "<-work") {
-		t.Errorf("the code is not on the front, or also on the back:\nfront: %s\nback: %s", c.front, c.back)
+	if c := cards[0]; !strings.HasPrefix(c.front, "What does this do?") || !strings.Contains(c.front, "<-work") || strings.Contains(c.front, "Level") || c.back != "It `blocks`." {
+		t.Errorf("the first card is wrong:\nfront: %s\nback: %s", c.front, c.back)
 	}
-	if c := cards[1]; strings.Contains(c.front, "var p") || !strings.Contains(c.back, "var p") {
-		t.Errorf("the code of the answer is not on the back:\nfront: %s\nback: %s", c.front, c.back)
+	if c := cards[1]; c.front != "What is `**T`?" || !strings.Contains(c.back, "var p") {
+		t.Errorf("the second card is wrong:\nfront: %s\nback: %s", c.front, c.back)
 	}
-	for i, want := range []string{"often", "rare-senior"} {
-		if !slices.Equal(cards[i].tags, []string{want}) {
-			t.Errorf("card %d has the tags %q; want %q", i, cards[i].tags, want)
+	for i, want := range []string{"level1", "level3"} {
+		if !slices.Equal(cards[i].tags, []string{"channels", want}) {
+			t.Errorf("card %d has the tags %q; want channels and %s", i, cards[i].tags, want)
+		}
+	}
+}
+
+func TestQuestionsAndAnswersHaveToFit(t *testing.T) {
+	for name, tt := range map[string]struct{ questions, answers string }{
+		"no answer":     {"### 01.01 Why?\n\nLevel 1\n", ""},
+		"empty answer":  {"### 01.01 Why?\n\nLevel 1\n", "### 01.01\n"},
+		"no question":   {"### 01.01 Why?\n\nLevel 1\n", "### 01.01\n\nx\n### 01.02\n\ny\n"},
+		"no level":      {"### 01.01 Why?\n", "### 01.01\n\nx\n"},
+		"a level of 12": {"### 01.01 Why?\n\nLevel 12\n", "### 01.01\n\nx\n"},
+		"twice":         {"### 01.01 Why?\n\nLevel 1\n### 01.01 Why?\n\nLevel 1\n", "### 01.01\n\nx\n"},
+		"no text":       {"### 01.01\n\nLevel 1\n", "### 01.01\n\nx\n"},
+	} {
+		if _, err := parse("x", tt.questions, tt.answers); err == nil {
+			t.Errorf("%s: parse accepts it", name)
 		}
 	}
 }
@@ -44,19 +60,13 @@ func TestHTML(t *testing.T) {
 	}
 }
 
-func TestMissingFrequencyIsAnError(t *testing.T) {
-	if _, err := parse("### Q: Why?\n**Answer**: Because.\n"); err == nil {
-		t.Error("parse accepts a card without a Frequency line")
-	}
-}
-
-// The real question banks must export cleanly: one line per card, three columns.
-func TestExportOfTheQuestionBanks(t *testing.T) {
-	cards, err := readCards("../../real-interview-q/recall")
+// The real questions must export cleanly: one line per card, three columns.
+func TestExportOfTheRealQuestions(t *testing.T) {
+	cards, err := readCards("../../interview")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cards) < 200 {
+	if len(cards) < 100 {
 		t.Errorf("only %d cards", len(cards))
 	}
 	for line := range strings.Lines(encode(cards)) {

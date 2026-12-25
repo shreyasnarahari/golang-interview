@@ -1,0 +1,31 @@
+{
+  "replace": {
+    "watch.go": "../../answers/patterns/watch-state/watch.go"
+  },
+  "mutants": [
+    {
+      "name": "lost-wakeup",
+      "old": "\t\tvalue, version, closed, changed := s.value, s.version, s.closed, s.changed\n\t\ts.mu.Unlock()\n\t\tif version >= min {\n\t\t\treturn value, version, nil\n\t\t}\n",
+      "new": "\t\tvalue, version, closed := s.value, s.version, s.closed\n\t\ts.mu.Unlock()\n\t\tif version >= min {\n\t\t\treturn value, version, nil\n\t\t}\n\t\ts.mu.Lock()\n\t\tchanged := s.changed\n\t\ts.mu.Unlock()\n",
+      "why": "a change between the check and the wait is never noticed"
+    },
+    {
+      "name": "wakes-one",
+      "old": "\tclose(s.changed) // wakes everybody at once\n\ts.changed = make(chan struct{})\n",
+      "new": "\tselect {\n\tcase s.changed <- struct{}{}:\n\tdefault:\n\t}\n",
+      "why": "only one of all who wait is woken"
+    },
+    {
+      "name": "close-wakes-nobody",
+      "old": "\t\ts.closed = true\n\t\tclose(s.changed)\n",
+      "new": "\t\ts.closed = true\n",
+      "why": "whoever waits when it is closed waits for ever"
+    },
+    {
+      "name": "closed-comes-first",
+      "old": "\t\tif version >= min {\n\t\t\treturn value, version, nil\n\t\t}\n\t\tif closed {\n\t\t\treturn zero, version, ErrClosed\n\t\t}\n",
+      "new": "\t\tif closed {\n\t\t\treturn zero, version, ErrClosed\n\t\t}\n\t\tif version >= min {\n\t\t\treturn value, version, nil\n\t\t}\n",
+      "why": "the last value cannot be read any more after Close"
+    }
+  ]
+}

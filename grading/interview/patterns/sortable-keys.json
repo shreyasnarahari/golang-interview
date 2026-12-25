@@ -1,0 +1,43 @@
+{
+  "replace": {
+    "sortkey.go": "../../answers/patterns/sortable-keys/sortkey.go"
+  },
+  "mutants": [
+    {
+      "name": "sign-stays",
+      "old": "uint64(v)^signBit)\n",
+      "new": "uint64(v))\n",
+      "why": "negative numbers come after the positive ones"
+    },
+    {
+      "name": "negative-floats-reversed",
+      "old": "\tif bits&signBit != 0 {\n\t\treturn ^bits\n\t}\n\treturn bits | signBit\n",
+      "new": "\treturn bits ^ signBit\n",
+      "why": "-1 comes before -2"
+    },
+    {
+      "name": "zeros-end-the-string",
+      "old": "\t\t\t\tif key = append(key, v[i]); v[i] == 0 {\n\t\t\t\t\tkey = append(key, 0xff)\n\t\t\t\t}\n",
+      "new": "\t\t\t\tkey = append(key, v[i])\n",
+      "why": "a string with a 0 in it is cut in two"
+    },
+    {
+      "name": "end-sorts-last",
+      "old": "\t\t\tkey = append(key, 0, 1)\n",
+      "new": "\t\t\tkey = append(key, 0xff, 1)\n",
+      "why": "aa comes before a"
+    },
+    {
+      "name": "minus-zero",
+      "old": "math.Float64bits(v + 0) // makes 0 from -0",
+      "new": "math.Float64bits(v)",
+      "why": "0 and -0 are equal and have different keys"
+    },
+    {
+      "name": "accepts-other-forms",
+      "old": "\t\t\tif math.IsNaN(v) || orderFloat(v) != u { // the second one is -0\n",
+      "new": "\t\t\tif len(key) > 1<<30 {\n",
+      "why": "Decode accepts keys that Encode never makes"
+    }
+  ]
+}

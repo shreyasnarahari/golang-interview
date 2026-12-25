@@ -1,0 +1,49 @@
+{
+  "replace": {
+    "retry.go": "../../answers/patterns/retry/retry.go"
+  },
+  "mutants": [
+    {
+      "name": "no-jitter",
+      "old": "\t\tpause := rand.N(limit + 1) // everybody comes back at another moment\n",
+      "new": "\t\t_ = rand.N[int]\n\t\tpause := limit / 2\n",
+      "why": "all clients come back at the same moment"
+    },
+    {
+      "name": "half-jitter",
+      "old": "\t\tpause := rand.N(limit + 1) // everybody comes back at another moment\n",
+      "new": "\t\tpause := limit/4 + rand.N(limit/2+1)\n",
+      "why": "the mean is right, but the clients are in one half of the interval"
+    },
+    {
+      "name": "no-maximum",
+      "old": "min(p.Max, 2*min(limit, p.Max/2+1)) // doubling first could overflow",
+      "new": "2 * limit",
+      "why": "the pauses grow until they overflow"
+    },
+    {
+      "name": "sleeps-after-the-last",
+      "old": "\t\tif attempt >= p.Attempts {\n",
+      "new": "\t\tif attempt > p.Attempts {\n",
+      "why": "one attempt too many"
+    },
+    {
+      "name": "sleeps-through-the-end",
+      "old": "\t\tcase <-time.After(pause):\n\t\tcase <-ctx.Done():\n\t\t\treturn fmt.Errorf(\"retry: %w: %w\", context.Cause(ctx), err)\n\t\t}\n",
+      "new": "\t\tcase <-time.After(pause):\n\t\t}\n\t\tif ctx.Err() != nil {\n\t\t\treturn fmt.Errorf(\"retry: %w: %w\", context.Cause(ctx), err)\n\t\t}\n",
+      "why": "a context that ends during a pause is noticed after it"
+    },
+    {
+      "name": "waits-in-vain",
+      "old": "\t\tif end, ok := ctx.Deadline(); ok && time.Until(end) < pause {\n",
+      "new": "\t\tif end, ok := ctx.Deadline(); ok && time.Until(end) < 0 {\n",
+      "why": "it waits for a deadline that makes the next attempt useless"
+    },
+    {
+      "name": "ignores-the-server",
+      "old": "\t\t\tpause += e.d\n",
+      "new": "\t\t\tpause = max(pause, min(e.d, p.Max))\n",
+      "why": "the server says 10 seconds, and the client comes back after less than one"
+    }
+  ]
+}

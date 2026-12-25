@@ -106,8 +106,8 @@ func check(ctx context.Context, w io.Writer, root string) error {
 	if err != nil {
 		return err
 	}
-	if len(programs) == 0 {
-		return errors.New("no complete program found; has the Markdown format changed?")
+	if len(programs)+skipped == 0 {
+		return errors.New("no Go code found; has the Markdown format changed?")
 	}
 
 	var wg sync.WaitGroup

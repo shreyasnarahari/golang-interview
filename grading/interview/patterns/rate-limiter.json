@@ -1,0 +1,37 @@
+{
+  "replace": {
+    "limiter.go": "../../answers/patterns/rate-limiter/limiter.go"
+  },
+  "mutants": [
+    {
+      "name": "refusal-costs",
+      "old": "\tif tokens < 1 {\n",
+      "new": "\tif tokens < 1 {\n\t\tl.buckets[key] = bucket{math.Floor(tokens), now}\n",
+      "why": "the part of a token is lost each time, so whoever asks often never gets one"
+    },
+    {
+      "name": "no-maximum",
+      "old": "\treturn min(l.burst, b.tokens+now.Sub(b.at).Seconds()*l.rate)\n",
+      "new": "\treturn b.tokens + now.Sub(b.at).Seconds()*l.rate\n",
+      "why": "after a quiet hour, a client may send thousands"
+    },
+    {
+      "name": "never-sweeps",
+      "old": "\tl.buckets[key] = bucket{tokens - 1, now}\n\treturn true, 0\n",
+      "new": "\tl.sweep = math.MaxInt\n\tl.buckets[key] = bucket{tokens - 1, now}\n\treturn true, 0\n",
+      "why": "every client that ever came stays in memory"
+    },
+    {
+      "name": "forgets-everybody",
+      "old": "\t\tif l.tokens(b, now) >= l.burst {\n",
+      "new": "\t\tif l.tokens(b, now) >= 0 {\n",
+      "why": "a client that is being limited gets a new bucket"
+    },
+    {
+      "name": "one-for-all",
+      "old": "\tl.buckets[key] = bucket{tokens - 1, now}\n",
+      "new": "\tl.buckets[key[:0]] = bucket{tokens - 1, now}\n",
+      "why": "nobody is limited, because the bucket is stored under another key"
+    }
+  ]
+}

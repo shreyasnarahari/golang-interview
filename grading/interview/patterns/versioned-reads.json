@@ -1,0 +1,37 @@
+{
+  "replace": {
+    "versions.go": "../../answers/patterns/versioned-reads/versions.go"
+  },
+  "mutants": [
+    {
+      "name": "deletion-forgets-the-past",
+      "old": "\t\ts.keys[key] = append(s.keys[key], version{s.now, value})\n\t\ts.cleanLocked(key, seen)\n",
+      "new": "\t\tif value == nil {\n\t\t\tdelete(s.keys, key)\n\t\t\tcontinue\n\t\t}\n\t\ts.keys[key] = append(s.keys[key], version{s.now, value})\n\t\ts.cleanLocked(key, seen)\n",
+      "why": "an old snapshot loses a value that was deleted later"
+    },
+    {
+      "name": "never-cleans",
+      "old": "\t\t\tif j == len(seen) || seen[j] >= all[i+1].at {\n\t\t\t\tcontinue\n\t\t\t}\n",
+      "new": "\t\t\t_ = j\n",
+      "why": "every version stays for ever"
+    },
+    {
+      "name": "keeps-all-since-the-oldest",
+      "old": "\t\t\tif j == len(seen) || seen[j] >= all[i+1].at {\n",
+      "new": "\t\t\tif j == len(seen) || seen[0] >= all[i+1].at {\n",
+      "why": "versions between two snapshots stay, although nobody can see them"
+    },
+    {
+      "name": "shares-the-value",
+      "old": "\t\t\tvalue = new(*value) // the caller may change theirs\n",
+      "new": "\t\t\t_ = *value\n",
+      "why": "the caller changes the past"
+    },
+    {
+      "name": "closes-twice",
+      "old": "\tsn.once.Do(func() {\n",
+      "new": "\tfunc(f func()) { f() }(func() {\n",
+      "why": "the second Close counts for somebody else's snapshot"
+    }
+  ]
+}

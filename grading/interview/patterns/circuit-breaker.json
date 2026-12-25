@@ -1,0 +1,43 @@
+{
+  "replace": {
+    "breaker.go": "../../answers/patterns/circuit-breaker/breaker.go"
+  },
+  "mutants": [
+    {
+      "name": "everybody-probes",
+      "old": "\t\tb.probing = true\n",
+      "new": "",
+      "why": "when the cooldown is over, all requests go through at once"
+    },
+    {
+      "name": "probe-gets-lost",
+      "old": "\tprobe := b.probing\n\tb.probing = false\n",
+      "new": "\tprobe := b.probing\n\tif o != unknown {\n\t\tb.probing = false\n\t}\n",
+      "why": "a probe whose caller has gone keeps its place, and the breaker never closes"
+    },
+    {
+      "name": "old-calls-count",
+      "old": "\tif period != b.period {\n\t\treturn\n\t}\n",
+      "new": "",
+      "why": "a slow call from before the outage closes the breaker"
+    },
+    {
+      "name": "counts-the-caller",
+      "old": "\tcase ctx.Err() != nil:\n\t\toutcome = unknown\n",
+      "new": "",
+      "why": "clients that hang up open the breaker"
+    },
+    {
+      "name": "never-from-zero",
+      "old": "\tcase success:\n\t\tb.failures = 0\n",
+      "new": "\tcase success:\n",
+      "why": "three failures in a year open the breaker"
+    },
+    {
+      "name": "panic-is-no-failure",
+      "old": "\toutcome := failure // if f panics\n",
+      "new": "\toutcome := success // if f panics\n",
+      "why": "a probe that panics closes the breaker"
+    }
+  ]
+}

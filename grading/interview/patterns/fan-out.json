@@ -1,0 +1,31 @@
+{
+  "replace": {
+    "fanout.go": "../../answers/patterns/fan-out/fanout.go"
+  },
+  "mutants": [
+    {
+      "name": "loses-partial-results",
+      "old": "\t\t\tresults[i].Hits, results[i].Err = ask(ctx, backends[name], query)\n",
+      "new": "\t\t\th, e := ask(ctx, backends[name], query)\n\t\t\tif ctx.Err() != nil {\n\t\t\t\th, e = nil, context.Cause(ctx)\n\t\t\t}\n\t\t\tresults[i].Hits, results[i].Err = h, e\n\t\t\t<-ctx.Done()\n\t\t\tresults[i].Hits, results[i].Err = nil, context.Cause(ctx)\n",
+      "why": "when the time is up, all results are thrown away"
+    },
+    {
+      "name": "no-limit",
+      "old": "make(chan struct{}, max(limit, 1))",
+      "new": "make(chan struct{}, len(names)+limit)",
+      "why": "everybody is asked at once"
+    },
+    {
+      "name": "waits-for-a-slot",
+      "old": "\t\t\tcase <-ctx.Done():\n\t\t\t\tresults[i].Err = context.Cause(ctx)\n\t\t\t\treturn\n\t\t\t}\n",
+      "new": "\t\t\t}\n",
+      "why": "those that wait for a slot do not notice that the time is up"
+    },
+    {
+      "name": "a-panic-ends-all",
+      "old": "\t\tif r := recover(); r != nil {\n\t\t\thits, err = nil, fmt",
+      "new": "\t\tif r := any(nil); r != nil {\n\t\t\thits, err = nil, fmt",
+      "why": "one backend that panics takes the process with it"
+    }
+  ]
+}

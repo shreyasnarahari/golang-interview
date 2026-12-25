@@ -1,0 +1,43 @@
+{
+  "replace": {
+    "reconcile.go": "../../answers/patterns/reconciler/reconcile.go"
+  },
+  "mutants": [
+    {
+      "name": "drops-changes",
+      "old": "\t\ts.again = true // it may have read the old state already\n",
+      "new": "",
+      "why": "a change that comes during a run is never seen"
+    },
+    {
+      "name": "two-at-once",
+      "old": "\tcase s.running:\n\t\ts.again = true // it may have read the old state already\n\tcase !s.waiting:\n",
+      "new": "\tcase !s.waiting:\n",
+      "why": "two workers have the same key"
+    },
+    {
+      "name": "runs-for-every-event",
+      "old": "\tcase !s.waiting:\n",
+      "new": "\tdefault:\n",
+      "why": "ten events are ten runs"
+    },
+    {
+      "name": "pause-stays",
+      "old": "\tcase err == nil:\n\t\tdelete(q.states, key) // or every key that ever was stays in memory\n\t}\n",
+      "new": "\t}\n\tif err == nil {\n\t\ts.pause = time.Duration(8) * q.backoff\n\t}\n",
+      "why": "after a success, the next failure waits as long as the last one"
+    },
+    {
+      "name": "timer-stays",
+      "old": "\t\ts.timer.Stop()\n\t\ts.timer = nil\n\t}\n\tswitch {\n\tcase s.running:",
+      "new": "\t\ts.timer = nil\n\t}\n\tswitch {\n\tcase s.running:",
+      "why": "an Add during the pause leads to a second run later"
+    },
+    {
+      "name": "no-limit-for-the-pause",
+      "old": "min(max(2*s.pause, q.backoff), 100*q.backoff)",
+      "new": "max(2*s.pause, q.backoff)",
+      "why": "after some failures, the key waits for hours"
+    }
+  ]
+}

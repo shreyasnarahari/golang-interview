@@ -1,0 +1,37 @@
+{
+  "replace": {
+    "payerr.go": "../../answers/patterns/error-taxonomy/payerr.go"
+  },
+  "mutants": [
+    {
+      "name": "compares-everything",
+      "old": "\treturn ok && t.Kind == e.Kind && (t.Code == \"\" || t.Code == e.Code) && (t.Op == \"\" || t.Op == e.Op)\n",
+      "new": "\treturn ok && t.Kind == e.Kind && t.Code == e.Code && t.Op == e.Op\n",
+      "why": "nobody can ask for the kind alone"
+    },
+    {
+      "name": "ignores-the-kind",
+      "old": "\treturn ok && t.Kind == e.Kind && (t.Code",
+      "new": "\treturn ok && (t.Kind == 0 || t.Kind == e.Kind) && (t.Code",
+      "why": "an empty target finds every error"
+    },
+    {
+      "name": "hides-the-cause",
+      "old": "func (e *Error) Unwrap() error { return e.Err }\n",
+      "new": "",
+      "why": "errors.Is does not find the cause"
+    },
+    {
+      "name": "tells-the-customer",
+      "old": "\treturn \"Something went wrong on our side.\"\n",
+      "new": "\tif e.Err != nil {\n\t\treturn \"Something went wrong: \" + e.Err.Error()\n\t}\n\treturn \"Something went wrong on our side.\"\n",
+      "why": "the customer reads the password of the database"
+    },
+    {
+      "name": "unknown-is-temporary",
+      "old": "\t\treturn Temporary\n\t}\n\treturn Internal\n}\n",
+      "new": "\t\treturn Temporary\n\t}\n\treturn Temporary\n}\n",
+      "why": "a bug is tried again and again"
+    }
+  ]
+}

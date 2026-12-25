@@ -1,20 +1,23 @@
-// Command ankiexport converts the question banks into a deck that Anki can
-// import (anki.tsv).
+// Command ankiexport converts the recall questions into a deck that Anki can import
+// (anki.tsv).
 //
-// It reads real-interview-q/recall/<NN-*>/*.md, where a card looks like this:
+// The questions are in interview/recall/<NN>-<topic>.md, and the answers in
+// interview/answers/recall, in a file with the same name. Both have the same numbers:
 //
-//	### Q: <question, one line>
+//	### 05.02 What is the difference between a buffered and an unbuffered channel?
+//
+//	Level 1
+//
 //	<optional code that the question is about>
-//	**Frequency**: often | sometimes | rare-senior
-//	**Why interviewers ask**: ...
-//	**Answer**: ...
-//	**Follow-ups**: ...
 //
-// Everything before the Frequency line is the front of the card.
+// and
 //
-// The columns are front, back and tags. The tags hold the module, the difficulty
-// (easy, medium, hard or real) and the frequency, so that the deck can be
-// filtered in Anki, for example with "tag:m07 tag:often".
+//	### 05.02
+//
+//	<the answer, until the next heading>
+//
+// The columns are front, back and tags. The tags hold the topic and the level, so that the
+// deck can be filtered in Anki, for example with "tag:channels tag:level3".
 package main
 
 import (
@@ -22,7 +25,6 @@ import (
 	"flag"
 	"fmt"
 	"html"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -30,6 +32,7 @@ import (
 )
 
 type card struct {
+	id          string // such as 05.02
 	front, back string // Markdown
 	tags        []string
 }
@@ -37,7 +40,7 @@ type card struct {
 func main() {
 	out := flag.String("out", "anki.tsv", "output `file`")
 	flag.Parse()
-	cards, err := readCards(filepath.Join("real-interview-q", "recall"))
+	cards, err := readCards("interview")
 	if err == nil {
 		err = os.WriteFile(*out, []byte(encode(cards)), 0o644)
 	}
@@ -48,71 +51,87 @@ func main() {
 	fmt.Printf("ankiexport: wrote %d cards to %s\n", len(cards), *out)
 }
 
-// readCards parses every question bank below root.
-func readCards(root string) ([]card, error) {
+// readCards reads all questions below dir, with their answers.
+func readCards(dir string) ([]card, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "recall", "[0-9][0-9]-*.md"))
+	if err != nil {
+		return nil, err
+	}
 	var cards []card
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	for _, file := range files {
+		questions, err := os.ReadFile(file)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if d.IsDir() || filepath.Ext(path) != ".md" {
-			return nil
-		}
-		data, err := os.ReadFile(path)
+		answers, err := os.ReadFile(filepath.Join(dir, "answers", "recall", filepath.Base(file)))
 		if err != nil {
-			return err
+			return nil, err
 		}
-		found, err := parse(string(data))
+		_, topic, _ := strings.Cut(strings.TrimSuffix(filepath.Base(file), ".md"), "-")
+		found, err := parse(topic, string(questions), string(answers))
 		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-		module, difficulty := classify(path)
-		for i := range found {
-			found[i].tags = append([]string{module, difficulty}, found[i].tags...)
+			return nil, fmt.Errorf("%s: %w", file, err)
 		}
 		cards = append(cards, found...)
-		return nil
-	})
-	if err == nil && len(cards) == 0 {
-		err = errors.New("no cards found; has the question-bank format changed?")
 	}
-	return cards, err
+	if len(cards) == 0 {
+		return nil, errors.New("no questions found; has the format changed?")
+	}
+	return cards, nil
 }
 
-// classify derives the module tag (m01 to m15) and the difficulty from a path.
-func classify(path string) (module, difficulty string) {
-	for part := range strings.SplitSeq(filepath.ToSlash(path), "/") {
-		if len(part) > 3 && part[2] == '-' && part[0] >= '0' && part[0] <= '9' {
-			module = "m" + part[:2]
+var (
+	heading = regexp.MustCompile(`(?m)^### (\d\d\.\d\d)(?: (.+))?$`)
+	level   = regexp.MustCompile(`^Level ([123])(?:\n|$)`)
+)
+
+// section is a heading with a number, and what follows it.
+type section struct{ id, title, body string }
+
+func sections(doc string) []section {
+	var found []section
+	marks := heading.FindAllStringSubmatchIndex(doc, -1)
+	for i, m := range marks {
+		end := len(doc)
+		if i+1 < len(marks) {
+			end = marks[i+1][0]
 		}
+		s := section{id: doc[m[2]:m[3]], body: strings.TrimSpace(doc[m[1]:end])}
+		if m[4] >= 0 {
+			s.title = doc[m[4]:m[5]]
+		}
+		found = append(found, s)
 	}
-	difficulty = strings.TrimSuffix(filepath.Base(path), ".md")
-	if strings.HasPrefix(difficulty, "real-interview") {
-		difficulty = "real"
-	}
-	return module, difficulty
+	return found
 }
 
-var frequency = regexp.MustCompile(`(?m)^\*\*Frequency\*\*:\s*([a-z-]+)`)
-
-// parse returns the cards of one question bank, tagged with their frequency.
-func parse(doc string) ([]card, error) {
+// parse joins questions and answers. Each question needs exactly one answer.
+func parse(topic, questions, answers string) ([]card, error) {
+	backs := make(map[string]string)
+	for _, s := range sections(answers) {
+		if _, ok := backs[s.id]; ok || s.body == "" {
+			return nil, fmt.Errorf("the answer %s is empty or there twice", s.id)
+		}
+		backs[s.id] = s.body
+	}
 	var cards []card
-	for i, section := range strings.Split("\n"+doc, "\n### Q:") {
-		if i == 0 {
-			continue // the title of the file
+	for _, s := range sections(questions) {
+		m := level.FindStringSubmatch(s.body)
+		back, ok := backs[s.id]
+		switch {
+		case s.title == "":
+			return nil, fmt.Errorf("%s has no question", s.id)
+		case m == nil:
+			return nil, fmt.Errorf("%s has no level", s.id)
+		case !ok:
+			return nil, fmt.Errorf("there is no answer to %s, or the question is there twice", s.id)
 		}
-		question, _, _ := strings.Cut(section, "\n")
-		question = strings.TrimSpace(question)
-		m := frequency.FindStringSubmatchIndex(section)
-		if m == nil {
-			return nil, fmt.Errorf("no Frequency line for %q", question)
-		}
-		cards = append(cards, card{
-			front: strings.TrimSpace(section[:m[0]]),
-			back:  strings.TrimSpace(section[m[0]:]),
-			tags:  []string{section[m[2]:m[3]]},
-		})
+		delete(backs, s.id)
+		front := strings.TrimSpace(s.title + "\n" + strings.TrimSpace(s.body[len(m[0]):]))
+		cards = append(cards, card{id: s.id, front: front, back: back, tags: []string{topic, "level" + m[1]}})
+	}
+	for id := range backs {
+		return nil, fmt.Errorf("there is an answer %s without a question", id)
 	}
 	return cards, nil
 }

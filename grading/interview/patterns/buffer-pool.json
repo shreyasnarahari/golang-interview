@@ -1,0 +1,38 @@
+{
+  "replace": {
+    "bufpool.go": "../../answers/patterns/buffer-pool/bufpool.go"
+  },
+  "noRace": true,
+  "mutants": [
+    {
+      "name": "gives-away-the-buffer",
+      "old": "\t\tresult = bytes.Clone(b.Bytes()) // b.Bytes() belongs to the next caller too\n",
+      "new": "\t\tresult = b.Bytes()\n",
+      "why": "the next caller writes into the result of this one"
+    },
+    {
+      "name": "no-reset",
+      "old": "\tb.Reset() // on the way out, not on the way in: then nobody has to trust those before\n",
+      "new": "",
+      "why": "a response begins with the one before it"
+    },
+    {
+      "name": "keeps-giants",
+      "old": "\tif b.Cap() <= MaxKept {\n\t\tp.buffers.Put(b)\n\t}\n",
+      "new": "\tp.buffers.Put(b)\n",
+      "why": "one large response keeps its memory for ever"
+    },
+    {
+      "name": "puts-back-after-a-panic",
+      "old": "\terr := write(b)\n",
+      "new": "\tdefer func() {\n\t\tif v := recover(); v != nil {\n\t\t\tp.buffers.Put(b)\n\t\t\tpanic(v)\n\t\t}\n\t}()\n\terr := write(b)\n",
+      "why": "the buffer of a call that has panicked goes to somebody else"
+    },
+    {
+      "name": "never-puts-back",
+      "old": "\t\tp.buffers.Put(b)\n",
+      "new": "\t\t_ = b\n",
+      "why": "there is a pool, and it is always empty"
+    }
+  ]
+}

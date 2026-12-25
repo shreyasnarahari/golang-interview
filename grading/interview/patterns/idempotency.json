@@ -1,0 +1,43 @@
+{
+  "replace": {
+    "once.go": "../../answers/patterns/idempotency/once.go"
+  },
+  "mutants": [
+    {
+      "name": "checks-then-acts",
+      "old": "\t\tif !found { // looking and claiming are one step\n\t\t\trec = &record{fingerprint: fingerprint, done: make(chan struct{})}\n\t\t\ts.keys[key] = rec\n\t\t\ts.mu.Unlock()\n",
+      "new": "\t\tif !found { // looking and claiming are one step\n\t\t\ts.mu.Unlock()\n\t\t\ttime.Sleep(time.Nanosecond)\n\t\t\ts.mu.Lock()\n\t\t\trec = &record{fingerprint: fingerprint, done: make(chan struct{})}\n\t\t\ts.keys[key] = rec\n\t\t\ts.mu.Unlock()\n",
+      "why": "two requests at the same moment both take the money"
+    },
+    {
+      "name": "stores-failures",
+      "old": "\tif err == nil {\n\t\trec.response, rec.ok = r, true\n\t}\n",
+      "new": "\trec.response, rec.ok = r, true\n",
+      "why": "after a failure, the customer can never pay"
+    },
+    {
+      "name": "ends-with-the-client",
+      "old": "op(context.WithoutCancel(ctx))",
+      "new": "op(ctx)",
+      "why": "a client that hangs up stops the payment in the middle"
+    },
+    {
+      "name": "no-fingerprint",
+      "old": "\t\tif rec.fingerprint != fingerprint {\n",
+      "new": "\t\tif rec.fingerprint == \"\" {\n",
+      "why": "another amount with the same key gets the old answer"
+    },
+    {
+      "name": "never-forgets",
+      "old": "\t\tif rec.ok {\n\t\t\ttime.AfterFunc",
+      "new": "\t\tif rec.ok && s.keep < 0 {\n\t\t\ttime.AfterFunc",
+      "why": "every key stays in memory for ever"
+    },
+    {
+      "name": "panic-blocks-the-key",
+      "old": "\tdefer func() { // also after a panic\n\t\ts.mu.Lock()\n\t\tif !rec.ok {\n\t\t\tdelete(s.keys, key)\n\t\t}\n\t\ts.mu.Unlock()\n",
+      "new": "\tdefer func() { // also after a panic\n\t\tif v := recover(); v != nil {\n\t\t\tpanic(v)\n\t\t}\n\t\ts.mu.Lock()\n\t\tif !rec.ok {\n\t\t\tdelete(s.keys, key)\n\t\t}\n\t\ts.mu.Unlock()\n",
+      "why": "after a panic, everybody who waits for this key waits for ever"
+    }
+  ]
+}

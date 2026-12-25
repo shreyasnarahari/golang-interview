@@ -1,0 +1,71 @@
+{
+  "replace": {
+    "reminder_test.go": "../../answers/patterns/testable-service/reminder_test.go"
+  },
+  "pass": 8,
+  "mutants": [
+    {
+      "name": "notes-before-sending",
+      "file": "reminder.go",
+      "old": "\t\tif err := mailer.Send(ctx, inv.Email, subject, body); err != nil {\n\t\t\terrs = append(errs, fmt.Errorf(\"invoice %s: %w\", inv.ID, err))\n\t\t\tcontinue\n\t\t}\n\t\tif err := store.Reminded(ctx, inv.ID, now); err != nil {\n\t\t\terrs = append(errs, fmt.Errorf(\"invoice %s was sent, but not noted: %w\", inv.ID, err))\n\t\t}\n",
+      "new": "\t\tif err := store.Reminded(ctx, inv.ID, now); err != nil {\n\t\t\terrs = append(errs, fmt.Errorf(\"invoice %s was sent, but not noted: %w\", inv.ID, err))\n\t\t}\n\t\tif err := mailer.Send(ctx, inv.Email, subject, body); err != nil {\n\t\t\terrs = append(errs, fmt.Errorf(\"invoice %s: %w\", inv.ID, err))\n\t\t}\n",
+      "why": "a reminder that was never sent is noted"
+    },
+    {
+      "name": "stops-at-the-first-error",
+      "file": "reminder.go",
+      "old": "\t\t\terrs = append(errs, fmt.Errorf(\"invoice %s: %w\", inv.ID, err))\n\t\t\tcontinue\n",
+      "new": "\t\t\terrs = append(errs, fmt.Errorf(\"invoice %s: %w\", inv.ID, err))\n\t\t\tbreak\n",
+      "why": "one wrong address, and nobody after it gets a reminder"
+    },
+    {
+      "name": "one-too-many",
+      "file": "reminder.go",
+      "old": "inv.Reminders >= maxReminders",
+      "new": "inv.Reminders > maxReminders",
+      "why": "a fourth reminder is sent"
+    },
+    {
+      "name": "too-early",
+      "file": "reminder.go",
+      "old": "now.Sub(inv.LastReminder) < pause",
+      "new": "now.Sub(inv.LastReminder) <= pause",
+      "why": "exactly seven days are not enough"
+    },
+    {
+      "name": "due-today",
+      "file": "reminder.go",
+      "old": "!now.After(inv.Due)",
+      "new": "now.Before(inv.Due)",
+      "why": "an invoice that is due at this moment counts as overdue"
+    },
+    {
+      "name": "wrong-amount",
+      "file": "reminder.go",
+      "old": "%d.%02d EUR",
+      "new": "%d.%d EUR",
+      "why": "12.05 becomes 12.5"
+    },
+    {
+      "name": "goes-on-without-context",
+      "file": "reminder.go",
+      "old": "\t\t\terrs = append(errs, ctx.Err())\n\t\t\tbreak\n",
+      "new": "\t\t\terrs = append(errs, ctx.Err())\n",
+      "why": "mails are sent after the context has ended"
+    },
+    {
+      "name": "hides-the-second-error",
+      "file": "reminder.go",
+      "old": "\t\t\terrs = append(errs, fmt.Errorf(\"invoice %s was sent, but not noted: %w\", inv.ID, err))\n",
+      "new": "\t\t\t_ = err\n",
+      "why": "nobody learns that a reminder will be sent twice"
+    },
+    {
+      "name": "newest-first",
+      "file": "reminder.go",
+      "old": "a.Due.Compare(b.Due)",
+      "new": "b.Due.Compare(a.Due)",
+      "why": "the newest invoice comes first"
+    }
+  ]
+}

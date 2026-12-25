@@ -1,10 +1,9 @@
-// Package claims checks technical statements made in the notes and question
-// banks. Each test is named after the claim that it backs. When a new Go version
+// Package claims checks technical statements made in the notes and in the recall
+// questions. Each test is named after the claim that it backs. When a new Go version
 // changes an implementation detail, a test here fails, and the comment on it says
 // which text to correct.
 //
-// A path such as 06/hard.md means real-interview-q/recall/06-*/hard.md. The others are
-// complete.
+// A number such as "recall 06.04" means an answer in interview/answers/recall/06-*.md.
 //
 // Some claims are about what the compiler does, so their tests compile a small
 // program. The tests assume that they are built without -race, which changes how
@@ -94,7 +93,7 @@ var (
 	stringSink string
 )
 
-// 01/medium.md: bytes.Buffer.String copies; strings.Builder.String does not.
+// 1-language/values-memory/NOTES.md: bytes.Buffer.String copies; strings.Builder.String does not.
 func TestBufferStringCopiesAndBuilderStringDoesNot(t *testing.T) {
 	var buf bytes.Buffer
 	var b strings.Builder
@@ -104,7 +103,7 @@ func TestBufferStringCopiesAndBuilderStringDoesNot(t *testing.T) {
 	wantAllocs(t, "strings.Builder.String", 0, func() { stringSink = b.String() })
 }
 
-// 02/medium.md: maps never shrink their storage.
+// recall 01.09: maps never shrink their storage.
 func TestMapKeepsItsStorageAfterDelete(t *testing.T) {
 	live := func() uint64 {
 		runtime.GC()
@@ -125,7 +124,7 @@ func TestMapKeepsItsStorageAfterDelete(t *testing.T) {
 	runtime.KeepAlive(m)
 }
 
-// 02/real-interview-q-a.md: []*T gives the garbage collector more work than []T,
+// 3-runtime/gc/NOTES.md: []*T gives the garbage collector more work than []T,
 // also when T contains pointers. Measured at about 5 times for this record.
 func TestSliceOfPointersCostsMoreToMark(t *testing.T) {
 	defer debug.SetGCPercent(debug.SetGCPercent(-1)) // only collect when asked to
@@ -167,7 +166,7 @@ func TestSliceOfPointersCostsMoreToMark(t *testing.T) {
 	}
 }
 
-// 03/hard.md: a defer in a loop uses a heap record (deferproc). Outside a loop it
+// recall 02.04: a defer in a loop uses a heap record (deferproc). Outside a loop it
 // is open-coded, or uses a stack record (deferprocStack).
 func TestDeferInLoopUsesHeapRecord(t *testing.T) {
 	_, asm := mustCompile(t, `package main
@@ -198,7 +197,7 @@ func main() { inLoop(len(os.Args)); openCoded(len(os.Args)) }
 	}
 }
 
-// 03/real-interview-q-a.md: a panic prints one goroutine's stack by default, and
+// recall 02.08: a panic prints one goroutine's stack by default, and
 // all of them with GOTRACEBACK=all.
 func TestPanicPrintsOnlyThePanickingGoroutine(t *testing.T) {
 	bin, _ := mustCompile(t, `package main
@@ -230,7 +229,7 @@ func main() {
 	}
 }
 
-// 04/hard.md, 04/real-interview-q-a.md: whether a value is boxed depends on
+// recall 03.06, 03.09: whether a value is boxed depends on
 // whether it is pointer-shaped, not on whether it is larger than a word.
 func TestBoxingDependsOnShapeNotSize(t *testing.T) {
 	n, small, p := os.Getpid()+1000, 7, new(int)
@@ -243,7 +242,7 @@ func TestBoxingDependsOnShapeNotSize(t *testing.T) {
 	wantAllocs(t, "a constant", 0, func() { anySink = 123456789 })
 }
 
-// 04/hard.md: the padding in Bad is before d, not after it.
+// recall 03.07: the padding in Bad is before d, not after it.
 func TestStructPadding(t *testing.T) {
 	type bad struct {
 		a bool
@@ -273,7 +272,7 @@ type base struct{}
 
 func (base) Close() error { return nil }
 
-// 04/real-interview-q-a.md: embedding a struct promotes its methods, so the
+// 1-language/methods-interfaces/NOTES.md: embedding a struct promotes its methods, so the
 // outer type satisfies the same interfaces.
 func TestEmbeddedStructSatisfiesInterfaces(t *testing.T) {
 	type wrapper struct{ base }
@@ -283,7 +282,7 @@ func TestEmbeddedStructSatisfiesInterfaces(t *testing.T) {
 	}
 }
 
-// 04/hard.md, 10/hard.md, 10/real-interview-q-a.md: instantiations
+// recall 09.05: instantiations
 // share code when the underlying types are identical, or when both are pointers.
 // Equal size and layout are not enough.
 func TestInstantiationsShareCodeByUnderlyingType(t *testing.T) {
@@ -332,7 +331,7 @@ func declared128K() byte { var a [128 << 10]byte; return a[variableMake(9)] }
 //go:noinline
 func declaredOver128K() byte { var a [128<<10 + 1]byte; return a[variableMake(9)] }
 
-// 05/medium.md, 05/hard.md, 3-runtime/allocation/NOTES.md: the stack limit is 32 bytes for a make with
+// recall 04.05, 04.09, 3-runtime/allocation/NOTES.md: the stack limit is 32 bytes for a make with
 // a variable size, 64 KiB for one with a constant size and for other implicit
 // variables, and 128 KiB for declared variables.
 func TestStackAllocationLimits(t *testing.T) {
@@ -344,7 +343,7 @@ func TestStackAllocationLimits(t *testing.T) {
 	wantAllocs(t, "a variable of 128 KiB + 1", 1, func() { declaredOver128K() })
 }
 
-// 06/easy.md: a send on a buffered channel also happens before the receive that
+// recall 05.02: a send on a buffered channel also happens before the receive that
 // gets the value, so the receiver may read what the sender wrote earlier.
 func TestBufferedSendHappensBeforeReceive(t *testing.T) {
 	const program = `package main
@@ -374,7 +373,7 @@ func main() {
 	}
 }
 
-// 06/hard.md, 06/real-interview-q-a.md: since Go 1.23 the garbage collector
+// recall 05.07: since Go 1.23 the garbage collector
 // frees a ticker that nothing refers to, so time.Tick does not leak.
 func TestTickDoesNotLeak(t *testing.T) {
 	const n = 10_000
@@ -390,7 +389,7 @@ func TestTickDoesNotLeak(t *testing.T) {
 	}
 }
 
-// 07/medium.md: OnceFunc, OnceValue and OnceValues never retry. If f panics,
+// recall 06.04: OnceFunc, OnceValue and OnceValues never retry. If f panics,
 // every call panics with the same value.
 func TestOnceFuncPanicsAgainAndNeverRetries(t *testing.T) {
 	calls := 0
@@ -425,7 +424,7 @@ func TestOnceFuncPanicsAgainAndNeverRetries(t *testing.T) {
 	once.Do(func() { t.Error("Once.Do retried after a panic") })
 }
 
-// 10/hard.md, 10/real-interview-q-a.md: Go 1.27 added methods with
+// recall 09.06: Go 1.27 added methods with
 // their own type parameters. Interface methods still cannot have any.
 func TestGenericMethods(t *testing.T) {
 	bin, _ := mustCompile(t, `package main
@@ -456,7 +455,7 @@ func main() {}
 `, "type parameters")
 }
 
-// 10/easy.md: values constrained by any cannot be compared with ==.
+// recall 09.01: values constrained by any cannot be compared with ==.
 func TestAnyConstraintDoesNotAllowEquality(t *testing.T) {
 	wantCompileError(t, `package main
 
@@ -466,7 +465,7 @@ func main() { println(Equal(1, 1)) }
 `, "incomparable types")
 }
 
-// 12/easy.md, 12/hard.md: since Go 1.18 the heap goal is
+// recall 11.01, 11.08: since Go 1.18 the heap goal is
 // live + (live + GC roots) * GOGC/100, and the roots include goroutine stacks.
 func TestHeapGoalIncludesRoots(t *testing.T) {
 	defer debug.SetGCPercent(debug.SetGCPercent(100))
@@ -506,7 +505,7 @@ func TestHeapGoalIncludesRoots(t *testing.T) {
 	}
 }
 
-// 13/hard.md: arithmetic that starts at &s.b points past b. It must start at &s.
+// 4-engineering/unsafe-cgo/NOTES.md: arithmetic that starts at &s.b points past b. It must start at &s.
 func TestFieldArithmeticStartsAtTheStruct(t *testing.T) {
 	type pair struct{ a, b, c int64 }
 	s := new(pair)
@@ -522,7 +521,7 @@ func TestFieldArithmeticStartsAtTheStruct(t *testing.T) {
 	}
 }
 
-// 13/hard.md: reflect.ValueOf(x) cannot be set because it is not addressable. An
+// recall 12.03: reflect.ValueOf(x) cannot be set because it is not addressable. An
 // unexported field is addressable but read-only. These are two separate flags.
 func TestReflectAddressableAndReadOnlyDiffer(t *testing.T) {
 	x := struct{ Exported, hidden int }{}
@@ -538,7 +537,7 @@ func TestReflectAddressableAndReadOnlyDiffer(t *testing.T) {
 	}
 }
 
-// 13/hard.md: checkptr=2 moves the operands of unsafe.Pointer conversions to the
+// recall 12.04: checkptr=2 moves the operands of unsafe.Pointer conversions to the
 // heap, where the runtime knows the bounds of every object.
 func TestCheckptr2ForcesHeapAllocation(t *testing.T) {
 	const program = `package main
@@ -587,7 +586,7 @@ func waitSelect() {
 //go:noinline
 func waitSleep() { time.Sleep(20 * time.Millisecond) }
 
-// 14/medium.md: the block profile covers all channel operations,
+// recall 13.03: the block profile covers all channel operations,
 // buffered or not, and select. It does not cover time.Sleep.
 func TestBlockProfileCoversChannelsButNotSleep(t *testing.T) {
 	runtime.SetBlockProfileRate(1)

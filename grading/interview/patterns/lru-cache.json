@@ -1,0 +1,43 @@
+{
+  "replace": {
+    "lru.go": "../../answers/patterns/lru-cache/lru.go"
+  },
+  "mutants": [
+    {
+      "name": "get-is-no-use",
+      "old": "\te.unlink()\n\tc.pushFront(e)\n\treturn e.value, true\n",
+      "new": "\treturn e.value, true\n",
+      "why": "entries go in the order in which they were written"
+    },
+    {
+      "name": "evicts-on-update",
+      "old": "\tif old, ok := c.entries[k]; ok {\n\t\tc.remove(old)\n\t} else if len(c.entries) >= c.size {\n\t\tc.remove(c.root.prev)\n\t}\n",
+      "new": "\tif len(c.entries) >= c.size {\n\t\tc.remove(c.root.prev)\n\t}\n\tif old, ok := c.entries[k]; ok {\n\t\tc.remove(old)\n\t}\n",
+      "why": "writing an existing key throws away another one"
+    },
+    {
+      "name": "evicts-the-newest",
+      "old": "\t\tc.remove(c.root.prev)\n",
+      "new": "\t\tc.remove(c.root.next)\n",
+      "why": "the entry that was used last has to go"
+    },
+    {
+      "name": "reading-prolongs",
+      "old": "\te.unlink()\n\tc.pushFront(e)\n\treturn e.value, true\n",
+      "new": "\te.unlink()\n\tc.pushFront(e)\n\te.expires = time.Now().Add(c.ttl)\n\treturn e.value, true\n",
+      "why": "an entry that is read often never expires"
+    },
+    {
+      "name": "one-too-many",
+      "old": "len(c.entries) >= c.size {",
+      "new": "len(c.entries) > c.size {",
+      "why": "the cache is larger than it should be"
+    },
+    {
+      "name": "expired-stays",
+      "old": "\t\tc.remove(e)\n\t\treturn zero, false\n",
+      "new": "\t\treturn zero, false\n",
+      "why": "an expired entry that was found stays in memory"
+    }
+  ]
+}

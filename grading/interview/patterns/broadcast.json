@@ -1,0 +1,37 @@
+{
+  "replace": {
+    "broadcast.go": "../../answers/patterns/broadcast/broadcast.go"
+  },
+  "mutants": [
+    {
+      "name": "waits-for-the-slow",
+      "old": "\t\tdefault:\n\t\t\tr.removeLocked(ch) // to delete during a loop over a map is allowed\n",
+      "new": "",
+      "why": "one subscriber who does not read stops everybody"
+    },
+    {
+      "name": "drops-silently",
+      "old": "\t\t\tr.removeLocked(ch) // to delete during a loop over a map is allowed\n",
+      "new": "",
+      "why": "a subscriber misses messages and does not know it"
+    },
+    {
+      "name": "closes-twice",
+      "old": "\tif _, ok := r.subscribers[ch]; ok {\n\t\tdelete(r.subscribers, ch)\n\t\tclose(ch)\n\t}\n",
+      "new": "\tdelete(r.subscribers, ch)\n\tclose(ch)\n",
+      "why": "cancel after Close panics"
+    },
+    {
+      "name": "sends-in-the-background",
+      "old": "\t\tselect {\n\t\tcase ch <- m:\n\t\tdefault:\n\t\t\tr.removeLocked(ch) // to delete during a loop over a map is allowed\n\t\t}\n",
+      "new": "\t\tif len(ch) == cap(ch) {\n\t\t\tr.removeLocked(ch)\n\t\t\tcontinue\n\t\t}\n\t\tgo func() {\n\t\t\tdefer func() { _ = recover() }()\n\t\t\tch <- m\n\t\t}()\n",
+      "why": "messages overtake each other"
+    },
+    {
+      "name": "subscribes-the-dead",
+      "old": "\tif r.closed {\n\t\tclose(ch)\n\t\treturn ch, func() {}\n\t}\n",
+      "new": "",
+      "why": "whoever subscribes after Close waits for ever"
+    }
+  ]
+}

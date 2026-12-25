@@ -1,0 +1,43 @@
+{
+  "replace": {
+    "book.go": "../../answers/patterns/order-matching/book.go"
+  },
+  "mutants": [
+    {
+      "name": "newest-first",
+      "old": "\treturn a.number < b.number\n",
+      "new": "\treturn a.number > b.number\n",
+      "why": "at the same price, the last one is served first"
+    },
+    {
+      "name": "price-of-the-new-order",
+      "old": "Price: best.Price, Quantity: n}",
+      "new": "Price: o.Price, Quantity: n}",
+      "why": "a buyer pays the limit, although somebody has offered it for less"
+    },
+    {
+      "name": "back-of-the-queue",
+      "old": "\t\tif best.Quantity -= n; best.Quantity == 0 { // otherwise it keeps its place\n",
+      "new": "\t\tif best.Quantity -= n; best.Quantity > 0 {\n\t\t\tb.next++\n\t\t\tbest.number = b.next\n\t\t\theap.Fix(others, 0)\n\t\t}\n\t\tif best.Quantity == 0 {\n",
+      "why": "an order that was filled in part loses its place"
+    },
+    {
+      "name": "cancel-only-marks",
+      "old": "\theap.Remove(&b.sides[r.Side], r.index)\n\tdelete(b.orders, id)\n\treturn r.Quantity, true\n",
+      "new": "\tdelete(b.orders, id)\n\trest = r.Quantity\n\tr.Quantity = 0\n\tfor q := &b.sides[r.Side]; len(*q) > 0 && (*q)[0].Quantity == 0; {\n\t\theap.Pop(q)\n\t}\n\treturn rest, true\n",
+      "why": "cancelled orders stay in memory"
+    },
+    {
+      "name": "equal-prices-wait",
+      "old": "best.Price > o.Price || o.Side == Sell && best.Price < o.Price",
+      "new": "best.Price >= o.Price || o.Side == Sell && best.Price <= o.Price",
+      "why": "a buyer and a seller who agree do not trade"
+    },
+    {
+      "name": "filled-orders-stay-known",
+      "old": "\t\t\theap.Pop(others)\n\t\t\tdelete(b.orders, best.ID)\n",
+      "new": "\t\t\theap.Pop(others)\n",
+      "why": "an order that is filled can still be cancelled"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "replace": {
+    "pool.go": "../../answers/patterns/worker-pool/pool.go"
+  },
+  "mutants": [
+    {
+      "name": "drops-the-queue",
+      "old": "\t\t\tfor job := range p.jobs {\n\t\t\t\tp.run(job)\n\t\t\t}\n",
+      "new": "\t\t\tfor job := range p.jobs {\n\t\t\t\tp.run(job)\n\t\t\t\tselect {\n\t\t\t\tcase <-p.closing:\n\t\t\t\t\treturn\n\t\t\t\tdefault:\n\t\t\t\t}\n\t\t\t}\n",
+      "why": "accepted jobs are lost when the pool is closed"
+    },
+    {
+      "name": "closes-too-early",
+      "old": "\t\tp.mu.Lock() // everybody has left Submit, and nobody gets in any more\n\t\tclose(p.jobs)\n\t\tp.mu.Unlock()\n",
+      "new": "\t\tclose(p.jobs)\n",
+      "why": "a Submit in progress panics"
+    },
+    {
+      "name": "submit-sleeps-on",
+      "old": "\tcase <-p.closing:\n\t\treturn ErrClosed\n\t}\n}\n",
+      "new": "\t}\n}\n",
+      "why": "whoever waits in Submit is not woken by Close"
+    },
+    {
+      "name": "a-panic-costs-a-worker",
+      "old": "\t\tif v := recover(); v != nil && p.onPanic != nil {\n\t\t\tp.onPanic(v)\n\t\t}\n",
+      "new": "\t\tif v := recover(); v != nil && p.onPanic != nil {\n\t\t\tp.onPanic(v)\n\t\t\tselect {}\n\t\t}\n",
+      "why": "after a panic, the worker is gone"
+    },
+    {
+      "name": "second-close-returns",
+      "old": "\tp.workers.Wait()\n}\n",
+      "new": "}\n",
+      "why": "Close does not wait"
+    },
+    {
+      "name": "random-choice",
+      "old": "\tselect {\n\tcase <-p.closing: // the select below would choose at random\n\t\treturn ErrClosed\n\tdefault:\n\t}\n",
+      "new": "",
+      "why": "after Close, a job is accepted now and then, although nobody will run it"
+    }
+  ]
+}

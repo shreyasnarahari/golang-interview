@@ -1,0 +1,37 @@
+{
+  "replace": {
+    "layout.go": "../../answers/patterns/struct-layout/layout.go"
+  },
+  "mutants": [
+    {
+      "name": "no-rest-at-the-end",
+      "old": "\treturn offsets, roundUp(size, largest)\n",
+      "new": "\t_ = largest\n\treturn offsets, size\n",
+      "why": "in an array, the second element would not be aligned"
+    },
+    {
+      "name": "empty-field-at-the-end",
+      "old": "\tif n := len(fields); n > 0 && fields[n-1].Size == 0 && size > 0 {\n\t\tsize++\n\t}\n",
+      "new": "",
+      "why": "a pointer to the last field leads out of the struct"
+    },
+    {
+      "name": "sorts-by-size",
+      "old": "\t\treturn cmp.Compare(b.Align, a.Align)\n",
+      "new": "\t\treturn cmp.Compare(b.Size, a.Size)\n",
+      "why": "an array of bytes comes before a number, and leaves a gap"
+    },
+    {
+      "name": "empty-fields-last",
+      "old": "\t\t\tif a.Size == 0 {\n\t\t\t\treturn -1\n\t\t\t}\n\t\t\treturn 1\n",
+      "new": "\t\t\tif a.Size == 0 {\n\t\t\t\treturn 1\n\t\t\t}\n\t\t\treturn -1\n",
+      "why": "the empty field costs a whole word"
+    },
+    {
+      "name": "sorts-the-argument",
+      "old": "\tpacked := slices.Clone(fields)\n",
+      "new": "\tpacked := fields\n",
+      "why": "the caller's slice has another order afterwards"
+    }
+  ]
+}

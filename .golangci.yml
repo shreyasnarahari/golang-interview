@@ -12,18 +12,21 @@ linters:
     rules:
       # An unimplemented stub only panics, so the state it declares for the
       # learner is not used yet.
-      - path: (exercises|(drill|build)(/[a-z]+)?|m[1-5]-[a-z]+(/[a-z]+)?)/[^/]+\.go
+      - path: (exercises|(drill|build)(/[a-z]+)?|m[1-5]-[a-z]+(/[a-z]+)?|patterns/[^/]+)/[^/]+\.go
         linters: [unused]
       # For the same reason staticcheck treats everything after the first call
       # into a stub as unreachable, and reports values that "are never used"
       # and calls whose results "are ignored".
-      - path: (exercises|(drill|build)(/[a-z]+)?|capstones/[^/]+|m[1-5]-[a-z]+(/[a-z]+)?)/[^/]+_test\.go
+      - path: (exercises|(drill|build)(/[a-z]+)?|m[1-5]-[a-z]+(/[a-z]+)?|patterns/[^/]+)/[^/]+_test\.go
         linters: [staticcheck]
         text: "SA40(06|08|17):"
       # A solution compiles against the stubs of the milestones before it.
       - path: 5-systems/.*solution/
         linters: [staticcheck]
         text: "SA40(06|08|17):"
+      # Programs for a review have defects on purpose.
+      - path: interview/code-review/
+        linters: [errcheck, staticcheck, unused, ineffassign]
       # A measurement allocates things that nobody reads, and drops them on purpose.
       - path: /lab/(measure|grid)/
         linters: [unused, ineffassign]
