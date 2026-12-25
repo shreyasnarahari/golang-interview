@@ -1,0 +1,106 @@
+package symbols
+
+import (
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+)
+
+type filler struct {
+	n uint32
+	s string
+}
+
+func word(i int) string { return "word " + strconv.Itoa(i) }
+
+func TestWordsStay(t *testing.T) {
+	table := New()
+	const n = 20_000
+	for i := range n {
+		if id := table.ID(word(i)); id != uint32(i) {
+			t.Fatalf("ID(%q) = %d; want %d", word(i), id, i)
+		}
+	}
+	var others []*filler
+	for range 3 {
+		runtime.GC()
+		for i := range n {
+			others = append(others, &filler{uint32(i), "a word that nobody has added"})
+		}
+	}
+	for i := range n {
+		if got, ok := table.Word(uint32(i)); !ok || got != word(i) {
+			t.Fatalf("Word(%d) = %q, %t; want %q", i, got, ok, word(i))
+		}
+		if id := table.ID(word(i)); id != uint32(i) {
+			t.Fatalf("the second ID(%q) = %d; want %d", word(i), id, i)
+		}
+	}
+	if table.Len() != n {
+		t.Errorf("Len() = %d; want %d", table.Len(), n)
+	}
+	if _, ok := table.Word(n); ok {
+		t.Error("there is a word for a number that was never given")
+	}
+	runtime.KeepAlive(others)
+}
+
+func TestOddWords(t *testing.T) {
+	table := New()
+	words := []string{"", "a", strings.Repeat("long", 50_000), "a\x00b", "ä", strings.Repeat("x", 65536), "b"}
+	for i, w := range words {
+		b := []byte(w)
+		table.ID(string(b))
+		clear(b)
+		if table.ID(w) != uint32(i) {
+			t.Errorf("word %d has another number the second time", i)
+		}
+	}
+	runtime.GC()
+	for i, w := range words {
+		if got, ok := table.Word(uint32(i)); !ok || got != w {
+			t.Errorf("Word(%d) = %.20q, %t; want %.20q", i, got, ok, w)
+		}
+	}
+}
+
+func TestConcurrentUse(t *testing.T) {
+	table := New()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for i := range 3000 {
+				id := table.ID(word(i))
+				if got, ok := table.Word(id); !ok || got != word(i) {
+					t.Errorf("Word(%d) = %q, %t; want %q", id, got, ok, word(i))
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if table.Len() != 3000 {
+		t.Errorf("Len() = %d; want 3000", table.Len())
+	}
+}
+
+// Each word with an object of its own would be simple, and is what the original wanted to
+// avoid.
+func TestTheCollectorHasLittleToDo(t *testing.T) {
+	table := New()
+	const n = 100_000
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for i := range n {
+		table.ID(word(i))
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if objects := int(after.HeapObjects) - int(before.HeapObjects); objects > n/4 {
+		t.Errorf("%d words are %d objects on the heap; want far fewer than one per word", n, objects)
+	}
+	runtime.KeepAlive(table)
+}

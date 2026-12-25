@@ -1,0 +1,26 @@
+{
+  "replace": {
+    "symbols.go": "../solution/debug/symbols.go"
+  },
+  "fix": {
+    "original": {
+      "symbols.go": "symbols.go.txt"
+    },
+    "check": "check_test.go.txt",
+    "regression": "../solution/debug/regression_test.go"
+  },
+  "mutants": [
+    {
+      "name": "one-object-per-word",
+      "old": "\tif t.open.Cap()-t.open.Len() < len(word) || len(t.chunks) == 0 {\n\t\tt.open = strings.Builder{}\n\t\tt.open.Grow(max(chunkSize, len(word)))\n",
+      "new": "\tif true {\n\t\tt.open = strings.Builder{}\n\t\tt.open.Grow(max(1, len(word)))\n",
+      "why": "it is safe, and the collector has as much to do as without the optimisation"
+    },
+    {
+      "name": "chunk-that-moves",
+      "old": "\t\tt.open.Grow(max(chunkSize, len(word)))\n",
+      "new": "",
+      "why": "the memory of a chunk moves when it grows, and the keys of the map keep every old copy"
+    }
+  ]
+}

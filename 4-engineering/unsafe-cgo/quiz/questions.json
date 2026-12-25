@@ -1,0 +1,115 @@
+{
+  "pass": 10,
+  "questions": [
+    {
+      "id": "vet-number",
+      "ask": "n := uintptr(unsafe.Pointer(p)), and later (*int)(unsafe.Pointer(n)). Does go vet complain?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "vet-detour",
+      "ask": "The same, but the way back is *(**int)(unsafe.Pointer(&n)). Does go vet complain?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "checkptr-detour",
+      "ask": "Meanwhile, the garbage collector has freed the object. Does a run with -race end with an error?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "vet-too-long",
+      "ask": "unsafe.Slice(&b[0], 1000), and b has 16 bytes. Does go vet complain?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "checkptr-long",
+      "ask": "The same with -race. Does the program end with an error?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "checkptr-add",
+      "ask": "unsafe.Add leads from one object into another. Does the program end with an error with -race?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "checkptr-odd",
+      "ask": "A *uint64 to an address that is not a multiple of 8, with -race, on amd64. Does the program end with an error?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "checkptr-odd-ptr",
+      "ask": "The same with a **int.",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "write-string",
+      "ask": "A write into the memory of a string constant, without -race. Does the program end with an error?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "cgo-plain",
+      "ask": "C.f(&b[0]), and b is a []byte from make. Does the program end with an error?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "cgo-nested",
+      "ask": "A C struct that Go has allocated holds &b[0], and its address goes to C.",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "cgo-pinned",
+      "ask": "The same, after pinner.Pin(&b[0]).",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "cgo-kept",
+      "ask": "C stores &b[0] in a global variable, returns, and uses it in the next call. Does the runtime notice?",
+      "choices": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "cgo-cost",
+      "ask": "What does a call of an empty C function cost?",
+      "unit": "nanoseconds",
+      "factor": 3
+    }
+  ]
+}

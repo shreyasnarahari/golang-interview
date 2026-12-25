@@ -1,0 +1,55 @@
+{
+  "replace": {
+    "stats.go": "../../solution/build/stats/stats.go"
+  },
+  "mutants": [
+    {
+      "name": "one-call-each",
+      "old": "len(s.batch) == BatchSize {",
+      "new": "len(s.batch) > 0 {",
+      "why": "every value costs a call of C"
+    },
+    {
+      "name": "summary-forgets-the-batch",
+      "old": "\tif err := s.flushLocked(); err != nil {\n\t\treturn Summary{}, err\n\t}\n",
+      "new": "",
+      "why": "the last values are missing in the result"
+    },
+    {
+      "name": "c-finds-the-mistake",
+      "old": "\tif math.IsInf(v, 0) || math.IsNaN(v) { // C would find it too late to tell who it was\n",
+      "new": "\tif math.IsInf(v, 0) { // C would find it too late to tell who it was\n",
+      "why": "C stops in the middle of a batch, and the values behind it are lost"
+    },
+    {
+      "name": "frees-twice",
+      "old": "\ts.cleanup.Stop() // or it would be freed twice\n",
+      "new": "",
+      "why": "Close and the cleanup both free the object"
+    },
+    {
+      "name": "no-safety-net",
+      "old": "\ts.cleanup = runtime.AddCleanup(s, func(c *C.stats) { C.stats_free(c) }, c)\n",
+      "new": "\ts.cleanup = runtime.AddCleanup(s, func(c *C.stats) {}, c)\n",
+      "why": "a forgotten Stats stays for ever"
+    },
+    {
+      "name": "remembers-all",
+      "old": "\treturn s, nil\n}\n\n// Add adds a value.\n",
+      "new": "\tall = append(all, s)\n\treturn s, nil\n}\n\nvar all []*Stats\n\n// Add adds a value.\n",
+      "why": "a list of all objects keeps them reachable, so the cleanup never runs"
+    },
+    {
+      "name": "close-twice",
+      "old": "\tif s.c == nil {\n\t\treturn nil\n\t}\n\ts.cleanup.Stop()",
+      "new": "\tif s.c == nil {\n\t\treturn ErrClosed\n\t}\n\ts.cleanup.Stop()",
+      "why": "the second Close returns an error"
+    },
+    {
+      "name": "no-lock-in-summary",
+      "old": "func (s *Stats) Summary() (Summary, error) {\n\ts.mu.Lock()\n\tdefer s.mu.Unlock()\n",
+      "new": "func (s *Stats) Summary() (Summary, error) {\n",
+      "why": "C is called for the same object from two threads"
+    }
+  ]
+}

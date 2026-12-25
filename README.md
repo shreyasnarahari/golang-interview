@@ -63,9 +63,11 @@ Do the levels in this order, with one exception: [`4-engineering/testing`](4-eng
 
 - [ ] [`http-service`](4-engineering/http-service/NOTES.md): a service that behaves when its clients and its upstream do not. It uses your group and your cache.
 
-**Gate:** all of its tests pass 20 times in a row, among them a real `SIGTERM` under load.
+- [ ] [`api-design`](4-engineering/api-design/NOTES.md): change a published package without breaking its users
+- [ ] [`modules`](4-engineering/modules/NOTES.md): which version, and why? Build a module proxy, and release with it
+- [ ] [`unsafe-cgo`](4-engineering/unsafe-cgo/NOTES.md): memory without guard rails, and when it is worth it. Needs a C compiler
 
-Stage 3 adds modules, API design and `unsafe` here. Until then, there is the old [module 13](core-topics/13-reflection-unsafe-cgo/README.md) on reflection, `unsafe` and cgo.
+**Gate:** the tests of `http-service` pass 20 times in a row, among them a real `SIGTERM` under load. All old clients of `api-design` still work.
 
 ## What else is here
 

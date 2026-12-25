@@ -1,0 +1,55 @@
+{
+  "replace": {
+    "records.go": "../../solution/build/records/records.go"
+  },
+  "mutants": [
+    {
+      "name": "name-shares-memory",
+      "old": "\treturn string(rec.name)\n",
+      "new": "\treturn unsafe.String(unsafe.SliceData(rec.name), len(rec.name))\n",
+      "why": "a name changes when the buffer is used again"
+    },
+    {
+      "name": "any-address",
+      "old": "\tif !littleEndian || uintptr(p)%unsafe.Alignof(float64(0)) != 0 {\n",
+      "new": "\tif !littleEndian {\n",
+      "why": "numbers are read at addresses where none can be"
+    },
+    {
+      "name": "values-can-grow",
+      "old": "\treturn unsafe.Slice((*float64)(p), len(b)/8), true\n",
+      "new": "\treturn unsafe.Slice((*float64)(p), cap(b)/8)[:len(b)/8], true\n",
+      "why": "append writes into the next record"
+    },
+    {
+      "name": "sum-in-32-bits",
+      "old": "\tif uint64(len(b)-headerSize) < padded+8*count {\n",
+      "new": "\tif uint32(len(b)-headerSize) < uint32(padded+8*count) {\n",
+      "why": "huge lengths wrap around, and the slice expression panics"
+    },
+    {
+      "name": "ignores-padding",
+      "old": "\t\tif c != 0 {\n",
+      "new": "\t\tif c != 0 && len(b) == 0 {\n",
+      "why": "there are two forms of the same record"
+    },
+    {
+      "name": "goes-on-after-an-error",
+      "old": "\tif !ok {\n\t\treturn Record{}, ErrFormat\n\t}\n\tr.offset += size\n",
+      "new": "\tif !ok {\n\t\tr.offset = len(r.buf)\n\t\treturn Record{}, ErrFormat\n\t}\n\tr.offset += size\n",
+      "why": "after an error, the next call says that everything was read"
+    },
+    {
+      "name": "reads-after-close",
+      "old": "\tif r.closed {\n",
+      "new": "\tif r.closed && r.buf != nil {\n",
+      "why": "a Record shows what somebody else has written"
+    },
+    {
+      "name": "always-copies",
+      "old": "\tif !ok {\n\t\tvalues = make",
+      "new": "\tif !ok || len(values) > 0 {\n\t\tvalues = make",
+      "why": "Values allocates, so unsafe is there for nothing"
+    }
+  ]
+}

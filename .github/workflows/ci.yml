@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1-language, 2-concurrency, 3-runtime, 4-engineering, debug, capstones, core-topics]
+        part: [1-language, 2-concurrency, 3-runtime, 4-engineering, debug, capstones, 5-systems]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

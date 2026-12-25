@@ -1,0 +1,43 @@
+{
+  "replace": {
+    "drill.go": "../solution/drill/drill.go"
+  },
+  "mutants": [
+    {
+      "name": "string-copies",
+      "old": "\treturn unsafe.String(unsafe.SliceData(b), len(b)) // for len 0, any pointer is allowed\n",
+      "new": "\treturn string(b)\n",
+      "why": "String copies the memory"
+    },
+    {
+      "name": "any-address",
+      "old": " || uintptr(p)%unsafe.Alignof(uint32(0)) != 0",
+      "new": "",
+      "why": "a view begins at an address where no uint32 can be, and no tool complains"
+    },
+    {
+      "name": "rounds-up",
+      "old": "uintptr(len(b))/size), true",
+      "new": "(uintptr(len(b))+size)/size), true",
+      "why": "the view is one number too long"
+    },
+    {
+      "name": "drops-the-rest",
+      "old": "uintptr(len(b))%size != 0 || ",
+      "new": "",
+      "why": "a length that does not fit loses bytes without a word"
+    },
+    {
+      "name": "size-instead-of-offset",
+      "old": "const offset = unsafe.Offsetof(Header{}.Data) // and not Sizeof: there is padding at the end",
+      "new": "const offset = unsafe.Sizeof(Header{})",
+      "why": "the payload begins behind the padding"
+    },
+    {
+      "name": "sum-overflows",
+      "old": "if size < offset || uintptr(h.Length) > size-offset {",
+      "new": "if uint32(offset)+h.Length > uint32(size) {",
+      "why": "a huge length wraps around, and is accepted"
+    }
+  ]
+}

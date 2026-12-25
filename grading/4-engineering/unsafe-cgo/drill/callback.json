@@ -1,0 +1,37 @@
+{
+  "replace": {
+    "callback.go": "../../solution/drill/callback/callback.go"
+  },
+  "mutants": [
+    {
+      "name": "does-not-pin",
+      "old": "\t\tpinner.Pin(&p[0])\n",
+      "new": "",
+      "why": "the runtime ends the program, because C gets a pointer to a pointer"
+    },
+    {
+      "name": "empty-part",
+      "old": "\t\tif len(p) == 0 {\n\t\t\tcontinue // has nothing to pin\n\t\t}\n",
+      "new": "",
+      "why": "an empty part has no first element"
+    },
+    {
+      "name": "keeps-handles",
+      "old": "\tdefer h.Delete()      // also after a panic; nobody else frees it\n",
+      "new": "",
+      "why": "every closure stays in memory for ever"
+    },
+    {
+      "name": "handle-lost-in-a-panic",
+      "old": "\tdefer h.Delete()      // also after a panic; nobody else frees it\n\tC.visit_go(C.int(n), C.uintptr_t(h))\n",
+      "new": "\tC.visit_go(C.int(n), C.uintptr_t(h))\n\th.Delete()\n\th = cgo.NewHandle(f)\n",
+      "why": "the last handle is never given back"
+    },
+    {
+      "name": "never-stops",
+      "old": "\t\treturn 1\n\t}\n\treturn 0\n",
+      "new": "\t\treturn 1\n\t}\n\treturn 1\n",
+      "why": "C does not learn that the function wants to stop"
+    }
+  ]
+}
