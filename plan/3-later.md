@@ -328,7 +328,7 @@ The units to be most suspicious about are named under "Known weak spots" below.
 
 For whoever maintains the repo next.
 
-- **Finished on / final commit:** 2026-12-25, branch `stage-3-expert`. The audit by a fresh session is open.
+- **Finished on / final commit:** 2026-12-25. The gate and the soak ran at `ef57a0c`. After that, only `tools/grade` (`39170c7`, with its own test), the time limit of the nightly soak and this file have changed. CI passed on GitHub at `39170c7`. The audit by a fresh session is open.
 - **Exit gate output,** with go1.27.5 on linux/amd64:
 
   ```
@@ -337,7 +337,7 @@ For whoever maintains the repo next.
     make labs: 10 answer keys, 0 answers out of date
     make store-crash: 1,000 simulated runs and 200 real kills, no acknowledged write lost
   make vuln                              no vulnerabilities found
-  grade -solutions -count 100            NOT FINISHED when this was written; it was still running
+  grade -solutions -count 100            exit 0, 94 minutes: 85 solutions, no flaky test
   ```
 
 - **Totals:** 19 units on levels 1 to 4, the store with five milestones, the independent project, 18 interview patterns and ten programs for review. 508 mutants, 10 labs and quizzes with 118 questions, 24 broken programs to repair, 130 recall questions.
@@ -362,7 +362,7 @@ For whoever maintains the repo next.
   - Three checks need a machine without other work: `scheduler-netpoller/fix` (the mutant `one-at-a-time`), `testing/build` (`lost-update`, rarely) and `throughput`. On a machine on which another program used all CPUs, the first survived in most runs, with 1.27.5 and with 1.28rc1 alike. CI gives each level a machine of its own.
 - **Of the five areas in the goal,** language, concurrency and runtime are well covered, and each statement has a test or a source. *Engineering* lacks work in a large code base that somebody else has written: reading it, changing it, reviewing a real pull request. *Synthesis* is only as good as the independent project, and nobody checks that but a person. Not covered at all: distributed systems, observability beyond one process, and working with a team.
 - **Claims to re-check at the next Go release** (`make next` with go1.28rc1 did this on 2026-12-25):
-  - All claims, all answer keys of the labs, and the tools pass with go1.28rc1 without a change.
+  - All claims, all answer keys of the labs, the tools and the crash tests pass with go1.28rc1. In the first run of `grade`, on a busy machine, one solution failed and two broken variants survived. The cause of the first was a mistake in a test of `m2-server`, which is corrected. All three pass now, on a quiet machine.
   - `go vet` of 1.28 has a new check for a missing `Scanner.Err`. It found a defect that was planted on purpose in `interview/code-review/02-import`. That defect was taken out, because the exercise says that `go vet` finds nothing.
   - The next ones to look at: the cost of a cgo call and the limits of `checkptr` (`unsafe-cgo/quiz`), the defaults of `encoding/json/v2` (`internal/claims/http_test.go`), and everything marked **[implementation, Go 1.27]**.
 - **What a learner who finishes this can do, and the evidence:** see "What it proves, and what it does not" in [`README.md`](../README.md).

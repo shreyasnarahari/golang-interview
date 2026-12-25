@@ -72,7 +72,7 @@ jobs:
       matrix:
         part: [1-language, 2-concurrency, 3-runtime, 4-engineering, debug, 5-systems, interview]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180 # 5-systems needs 42 minutes with 8 CPUs, and about twice that with 4
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
